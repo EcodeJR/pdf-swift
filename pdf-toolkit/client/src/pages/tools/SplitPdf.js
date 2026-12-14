@@ -55,7 +55,7 @@ const SplitPdf = () => {
       <div className="max-w-4xl mx-auto px-4 py-12">
         <ToolHeader path="/split-pdf" />
 
-        <fieldset disabled={loading} aria-busy={loading} aria-label="Document options" className="min-w-0 bg-white rounded-lg shadow-lg p-8">
+        <fieldset disabled={loading} aria-busy={loading} aria-label="Document options" className="workspace-panel min-w-0 bg-white rounded-lg shadow-lg p-8">
           <FileUploader
             disabled={loading}
             onFilesSelect={(files) => {setSelectedFiles(files);setConvertedFile(null);}}

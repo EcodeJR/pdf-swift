@@ -1,0 +1,193 @@
+/* The landing page's paper, forest, and sage palette across the workspace. */
+.info-page,.auth-page,.status-page,.dashboard-page,.settings-page,.tool-workspace {
+  background: #fcfdfb;
+  color: #172f25;
+}
+
+.page-container {
+  max-width: 1176px;
+  margin: auto;
+  padding: 64px 32px 72px;
+}
+
+.page-heading {
+  margin-bottom: 42px;
+  position: relative;
+}
+
+.page-heading-center { text-align: center; }
+.page-heading-left { text-align: left; }
+.page-heading h1 {
+  font-size: clamp(30px,3.4vw,46px);
+  font-weight: 600;
+  letter-spacing: -1.8px;
+  line-height: 1.2;
+  margin: 18px 0 16px;
+  color: #172f25;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.page-heading>p {
+  max-width: 570px;
+  font-size: 14px;
+  line-height: 1.85;
+  color: #626f5c;
+}
+.page-heading-center>p { margin-inline: auto; }
+
+.info-page :is(h2,h3),.dashboard-page :is(h2,h3),.settings-page :is(h2,h3) {
+  font-weight: 600;
+  letter-spacing: -.5px;
+}
+.info-page :is(.shadow-xl,.shadow-lg,.shadow-md),.status-page .shadow-xl,
+.recovery-page :is(.shadow-xl,.shadow-md) {
+  box-shadow: 0 5px 24px #243e2808;
+  border: 1px solid #e1e6dc;
+  border-radius: 16px;
+}
+.info-page :is(.text-gray-900,.text-gray-800),.auth-page .text-gray-900,
+.status-page .text-gray-900,.tool-workspace .text-gray-900 { color: #172f25; }
+.info-page :is(.text-gray-600,.text-gray-700),.auth-page .text-gray-600,
+.status-page .text-gray-600,.tool-workspace .text-gray-600 { color: #626f5c; }
+.info-page .bg-gradient-to-br { background: #174d35; }
+.info-page :is(input,textarea,select),.settings-page .input-field {
+  border: 1px solid #dce4d6;
+  border-radius: 9px;
+  background: white;
+  min-height: 48px;
+  font-size: 14px;
+}
+.info-page textarea { min-height: 150px; }
+.info-page input:focus,.info-page textarea:focus {
+  outline: 2px solid #54825b;
+  outline-offset: 2px;
+  box-shadow: none;
+}
+.about-page section { padding-block: 40px; }
+.about-page section:first-child { padding-top: 64px; padding-bottom: 0; }
+.about-page .page-heading { margin-bottom: 12px; }
+.contact-page>.relative { padding-top: 64px; padding-bottom: 64px; }
+.legal-page>.relative { padding-block: 48px 64px; }
+.legal-page .page-heading { padding-bottom: 24px; border-bottom: 1px solid #e2e8dc; }
+.legal-page .page-heading h1 { font-size: clamp(30px,3.4vw,40px); }
+.legal-page .page-heading>p { font-size: 12px; }
+.legal-page .prose { max-width: 68ch; }
+.legal-page .prose h2 { font-size: 21px; margin-top: 32px; }
+.legal-page .prose :is(p,li) { font-size: 14px; line-height: 1.9; }
+
+/* Tool pages retain document typography inside their editor dialogs. */
+.tool-workspace { background: linear-gradient(#f2f6ec 0, #fcfdfb 420px); }
+.tool-workspace>div:first-child { padding-top: 32px; }
+.tool-page-header { margin-bottom: 30px; }
+.tool-page-header>.tool-back { display: flex; width: fit-content; margin-bottom: 24px; }
+.tool-page-header>.eyebrow { display: flex; justify-content: center; margin-bottom: 12px; }
+.tool-page-header h1 { font-weight: 600; color: #172f25; }
+.tool-journey {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px 26px;
+  margin-top: 26px;
+}
+.tool-journey li { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #626f5c; }
+.tool-journey li>span {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border: 1px solid #dae5d1;
+  border-radius: 7px;
+  background: #fafcf7;
+  color: #476943;
+  font-size: 10px;
+}
+.tool-workspace .workspace-panel {
+  border: 1px solid #e1e6dc;
+  border-radius: 16px;
+  box-shadow: 0 8px 30px #213f2907;
+}
+.tool-content .bg-white { border-color: #e1e6dc; box-shadow: none; }
+.tool-content :is(h2,h3) { font-weight: 600; }
+.tool-content :is(.bg-blue-100,.bg-blue-50,.bg-green-100) { background: #eaf1e3; }
+.tool-content :is(.text-blue-600,.text-green-600,.text-green-500) { color: #476943; }
+
+.auth-layout { max-width: 1240px; margin: auto; padding: 40px 32px; gap: 48px; align-items: center; }
+.auth-layout>div:first-child { padding: 28px 0; }
+.auth-form-card .page-heading { text-align: left; margin-bottom: 32px; }
+.auth-form-card .page-heading h1 { font-size: clamp(30px,3vw,40px); }
+.auth-form-card .page-heading>p { margin: 0; }
+.auth-layout .auth-benefits {
+  background: #f0f4e9;
+  border: 1px solid #e0e8d7;
+  border-radius: 20px;
+  padding: 48px;
+  min-height: 580px;
+  color: #23452f;
+}
+.auth-benefits :is(.text-white,.text-white\/80,.text-white\/90,.text-white\/95) { color: #476943; }
+.auth-benefits :is(.bg-white\/10,.bg-white\/20) { background: #e1ebd6; border-color: #cbdcbc; }
+.auth-benefits>.absolute { display: none; }
+.auth-benefits :is(h3,.text-3xl,.text-4xl) { font-weight: 600; letter-spacing: -1px; }
+.auth-benefits p.text-lg { font-size: 14px; line-height: 1.8; }
+.recovery-page,.status-page { min-height: calc(100dvh - 80px); }
+.recovery-page input { min-height: 48px; border-radius: 9px; }
+.recovery-page h2,.status-page h1,.status-page h2 { font-weight: 600; letter-spacing: -1px; }
+.status-page .bg-blue-50 { background: #f0f4e9; }
+.not-found-page h1 { color: #e4ecdc; }
+.not-found-page { padding-block: 48px; }
+
+.workspace-masthead { background: #f0f4e9; border-bottom: 1px solid #e0e8d7; }
+.workspace-masthead>.max-w-7xl { max-width: 1240px; padding-inline: 32px; }
+.workspace-masthead .page-heading { margin-bottom: 0; }
+.workspace-stats { margin-top: 32px; }
+.dashboard-page .card,.settings-page .card { border-radius: 14px; border-color: #e1e6dc; }
+.dashboard-page .card.bg-gradient-to-br { background: #174d35; }
+.settings-page>div:first-child { background: #f0f4e9; border-color: #e0e8d7; }
+.settings-page .page-heading { margin-bottom: 0; }
+.settings-page button[aria-pressed] { min-height: 44px; font-size: 13px; }
+.files-page .account-page-header { padding-bottom: 28px; border-bottom: 1px solid #e2e8dc; }
+.file-card { box-shadow: 0 4px 18px #243e2805; }
+
+.pricing-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 24px; max-width: 900px; margin: auto; }
+.plan-card { display: flex; flex-direction: column; padding: 32px; border: 1px solid #e1e6dc; border-radius: 16px; background: white; position: relative; }
+.plan-card-featured { background: #f1f6eb; border-color: #becfae; }
+.plan-card h2 { font-size: 26px; margin: 18px 0 8px; }
+.plan-description { font-size: 13px; line-height: 1.8; color: #626f5c; }
+.plan-price { font-size: 48px; letter-spacing: -2px; font-weight: 600; margin: 24px 0; }
+.plan-price>span { font-size: 12px; letter-spacing: 0; font-weight: 400; margin-left: 8px; color: #626f5c; }
+.plan-features { display: flex; flex-direction: column; gap: 14px; padding-top: 24px; margin-bottom: 32px; border-top: 1px solid #dfe7d8; flex: 1; }
+.plan-features li { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; line-height: 1.7; }
+.plan-features svg { color: #476943; flex-shrink: 0; margin-top: 4px; }
+.plan-features .plan-unavailable,.plan-features .plan-unavailable svg { color: #687361; }
+.plan-badge { position: absolute; top: -14px; right: 24px; font-size: 10px; padding: 6px 10px; background: #dce9cf; border: 1px solid #becfae; border-radius: 6px; color: #3c5e32; }
+.plan-reassurance { text-align: center; font-size: 12px; color: #626f5c; margin-top: 24px; }
+.pricing-faq { max-width: 760px; margin: 72px auto 0; }
+.pricing-faq>h2 { font-size: 28px; line-height: 1.4; margin: 12px 0 26px; }
+.pricing-faq details { border-bottom: 1px solid #e1e6dc; }
+.pricing-faq summary { padding: 20px 4px; cursor: pointer; font-size: 14px; font-weight: 600; }
+.pricing-faq details p { padding: 0 4px 22px; font-size: 13px; line-height: 1.85; color: #626f5c; }
+
+@media(max-width:1023px) {
+  .auth-layout { justify-content: center; padding: 28px 24px; }
+  .auth-layout>div:first-child { max-width: 460px; }
+}
+@media(max-width:767px) {
+  .page-container { padding: 40px 20px 48px; }
+  .page-heading { margin-bottom: 30px; }
+  .page-heading h1 { letter-spacing: -1.2px; }
+  .page-heading>p { font-size: 13px; }
+  .about-page section { padding-block: 24px; }
+  .about-page section:first-child,.contact-page>.relative { padding-top: 40px; }
+  .legal-page>.relative { padding-block: 28px 44px; }
+  .tool-journey { gap: 10px 16px; }
+  .tool-journey li { font-size: 10px; gap: 6px; }
+  .auth-layout { padding: 20px; }
+  .auth-layout>div:first-child { padding-top: 20px; }
+  .recovery-page,.status-page { min-height: calc(100dvh - 68px); }
+  .workspace-masthead { padding-block: 36px; }
+  .workspace-masthead>.max-w-7xl { padding-inline: 24px; }
+  .pricing-grid { grid-template-columns: minmax(0,1fr); gap: 20px; }
+  .plan-card { padding: 26px; }
+  .pricing-faq { margin-top: 48px; }
+  .pricing-faq>h2 { font-size: 24px; }
+}

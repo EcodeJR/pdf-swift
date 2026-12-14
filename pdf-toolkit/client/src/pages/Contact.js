@@ -1,8 +1,8 @@
+import PageHeading from '../components/PageHeading';
 import React, { useState } from 'react';
 import { toast } from 'react-toastify';
 import { contactAPI } from '../services/api';
 import { FiMail, FiClock, FiMapPin, FiSend } from 'react-icons/fi';
-import { GridPattern } from '../components/GridPattern';
 
 const Contact = () => {
     const [formData, setFormData] = useState({
@@ -44,22 +44,12 @@ const Contact = () => {
     };
 
     return (
-        <div className="info-page relative min-h-screen bg-secondary-50">
-            <GridPattern
-                className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)]"
-                width={60}
-                height={60}
-            />
+        <div className="info-page contact-page relative min-h-screen bg-secondary-50">
 
             <div className="relative z-10 py-20 px-4">
                 <div className="max-w-6xl mx-auto">
                     {/* Header */}
-                    <div className="text-center mb-16">
-                        <h1 className="text-5xl font-bold text-gray-900 mb-6">Get in Touch</h1>
-                        <p className="text-xl text-gray-600 max-w-2xl mx-auto">
-                            Have questions or feedback? We'd love to hear from you. Send us a message and we'll respond as soon as possible.
-                        </p>
-                    </div>
+                    <PageHeading eyebrow="LET'S TALK" title="A little help goes a long way." description="Questions, feedback, or an idea for PDF Swift? We'd love to hear from you." />
 
                     <div className="grid lg:grid-cols-3 gap-8">
                         {/* Contact Form */}

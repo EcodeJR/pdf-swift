@@ -1,10 +1,10 @@
+import PageHeading from '../components/PageHeading';
 import {useCapabilities} from '../context/CapabilitiesContext';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { userAPI } from '../services/api';
 import { FiStar, FiZap, FiClock, FiHardDrive, FiFileText, FiTrendingUp, FiArrowRight } from 'react-icons/fi';
-import { GridPattern } from '../components/GridPattern';
 
 const Dashboard = () => {
   const capabilities=useCapabilities();
@@ -65,31 +65,16 @@ const Dashboard = () => {
   return (
     <div className="dashboard-page relative min-h-screen bg-[var(--background)]">
       {/* Grid Pattern Background */}
-      <GridPattern
-        className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)] opacity-20"
-        width={60}
-        height={60}
-      />
       {/* Gradient Header */}
-      <div className="bg-gradient-to-br from-[var(--primary-600)] to-[var(--primary)] text-[var(--background)] py-16">
-        <GridPattern
-          className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)] opacity-20"
-          width={60}
-          height={60}
-        />
+      <div className="workspace-masthead py-16">
         <div className="max-w-7xl mx-auto px-6">
-          <h1 className="text-hero font-bold mb-2">
-            Welcome back, {user?.name || user?.email?.split('@')[0]}!
-          </h1>
-          <p className="text-body text-[var(--background)]/90">
-            Here's your activity overview
-          </p>
+          <PageHeading align="left" eyebrow="YOUR WORKSPACE" title={`Welcome back, ${user?.name || user?.email?.split('@')[0] || 'there'}.`} description="Your documents, your tools, and a little more room to get things done." />
         </div>
       </div>
 
       {error&&<div role="alert" className="max-w-7xl mx-auto p-6 text-red-700">Your activity could not be loaded. <button className="underline font-semibold" onClick={fetchStats}>Try again</button></div>}
       {/* Stats Cards (overlapping header) */}
-      <div className="max-w-7xl mx-auto px-6 -mt-8 relative z-10 mb-8">
+      <div className="max-w-7xl mx-auto px-6 workspace-stats relative z-10 mb-8">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           {/* Total Conversions */}
           <div className="card bg-white hover:shadow-lg transition-shadow">

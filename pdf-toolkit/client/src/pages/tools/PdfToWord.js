@@ -76,7 +76,7 @@ const PdfToWord = () => {
         <ToolHeader path="/pdf-to-word" />
 
         {/* Main Conversion Card */}
-        <fieldset disabled={loading} aria-busy={loading} aria-label="Document options" className="min-w-0 bg-white rounded-lg shadow-lg p-8 mb-8">
+        <fieldset disabled={loading} aria-busy={loading} aria-label="Document options" className="workspace-panel min-w-0 bg-white rounded-lg shadow-lg p-8 mb-8">
           {/* Storage Type Selector */}
           <div className="mb-6">
             <label className="block text-sm font-medium text-gray-700 mb-3">

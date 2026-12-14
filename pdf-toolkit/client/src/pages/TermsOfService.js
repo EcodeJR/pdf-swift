@@ -1,21 +1,15 @@
+import PageHeading from '../components/PageHeading';
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { GridPattern } from '../components/GridPattern';
 
 const TermsOfService = () => {
     return (
-        <div className="info-page relative min-h-screen bg-secondary-50">
-            <GridPattern
-                className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)] opacity-20"
-                width={60}
-                height={60}
-            />
+        <div className="info-page legal-page relative min-h-screen bg-secondary-50">
 
             <div className="relative z-10 py-20 px-4">
                 <div className="max-w-4xl mx-auto">
                     <div className="bg-white rounded-2xl shadow-xl p-8 md:p-12">
-                        <h1 className="text-4xl font-bold text-gray-900 mb-4">Terms of Service</h1>
-                        <p className="text-gray-600 mb-8">Last updated: December 2, 2024</p>
+                        <PageHeading align="left" eyebrow="THE DETAILS, MADE CLEAR" title="Terms of Service" description="Last updated: December 2, 2024" />
 
                         <div className="prose max-w-none">
                             <section className="mb-8">

@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { authAPI } from '../services/api';
-import { GridPattern } from '../components/GridPattern';
 
 const ResetPassword = () => {
   const [searchParams] = useSearchParams();
@@ -53,12 +52,7 @@ const ResetPassword = () => {
   if(!token)return <div className="section max-w-md text-center"><h1 className="text-2xl font-semibold">Request a new reset link</h1><p className="text-sm text-gray-600 my-5">This link is missing its reset token. Request a fresh link to change your password.</p><Link to="/forgot-password" className="btn-primary">Request reset link</Link></div>;
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
-      <GridPattern
-        className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)]"
-        width={60}
-        height={60}
-      />
+    <div className="auth-page recovery-page relative min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md w-full space-y-8 bg-white p-8 rounded-2xl shadow-xl relative z-10">
         <div>
           <h2 className="text-center text-3xl font-extrabold text-gray-900">

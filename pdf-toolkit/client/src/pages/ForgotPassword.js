@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { authAPI } from '../services/api';
-import { GridPattern } from '../components/GridPattern';
 
 const ForgotPassword = () => {
   const [email, setEmail] = useState('');
@@ -34,12 +33,7 @@ const ForgotPassword = () => {
 
   if (emailSent) {
     return (
-      <div className="relative min-h-screen flex items-center justify-center bg-secondary-50 py-12 px-4 sm:px-6 lg:px-8">
-        <GridPattern
-          className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)]"
-          width={60}
-          height={60}
-        />
+      <div className="auth-page recovery-page relative min-h-screen flex items-center justify-center bg-secondary-50 py-12 px-4 sm:px-6 lg:px-8">
         <div className="max-w-md w-full text-center">
           <div className="bg-white rounded-lg shadow-md p-8">
             <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -68,12 +62,7 @@ const ForgotPassword = () => {
   }
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center bg-secondary-50 py-12 px-4 sm:px-6 lg:px-8">
-      <GridPattern
-        className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)]"
-        width={60}
-        height={60}
-      />
+    <div className="auth-page recovery-page relative min-h-screen flex items-center justify-center bg-secondary-50 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md w-full space-y-8 bg-white p-8 rounded-2xl shadow-xl relative z-10">
         <div>
           <h2 className="text-center text-3xl font-extrabold text-gray-900">

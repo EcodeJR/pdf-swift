@@ -4,7 +4,7 @@ import { FiHome, FiArrowLeft, FiFileText } from 'react-icons/fi';
 
 const NotFound = () => {
     return (
-        <div className="min-h-[80vh] flex items-center justify-center px-4">
+        <div className="status-page not-found-page min-h-[80vh] flex items-center justify-center px-4">
             <div className="text-center max-w-lg">
                 {/* 404 Illustration */}
                 <div className="relative mb-8">

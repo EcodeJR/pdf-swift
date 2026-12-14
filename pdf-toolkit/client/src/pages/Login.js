@@ -1,9 +1,9 @@
+import PageHeading from '../components/PageHeading';
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '../context/AuthContext';
 import { FiMail, FiLock, FiArrowRight, FiCheck, FiEye, FiEyeOff } from 'react-icons/fi';
-import { GridPattern } from '../components/GridPattern';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -47,29 +47,12 @@ const Login = () => {
   return (
     <div className="auth-page relative bg-secondary-50">
       {/* Grid Pattern Background */}
-      <GridPattern
-        className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)] opacity-20"
-        width={60}
-        height={60}
-      />
       <div className="auth-layout flex relative z-10">
         {/* Left Side - Form */}
         <div className="flex-1 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-20 xl:px-24">
-          <div className="max-w-md w-full space-y-8">
+          <div className="auth-form-card max-w-md w-full space-y-8">
             {/* Header */}
-            <div className="text-center">
-              <Link to="/" className="inline-block">
-                <h1 className="text-4xl font-extrabold text-gray-900 mb-2">
-                  PDF <span className="text-primary">Swift</span>
-                </h1>
-              </Link>
-              <h2 className="mt-6 text-3xl font-bold text-gray-900">
-                Welcome back!
-              </h2>
-              <p className="mt-2 text-body-sm text-gray-600">
-                Sign in to access your dashboard
-              </p>
-            </div>
+            <PageHeading eyebrow="YOUR WORKSPACE AWAITS" title="Good to have you back." description="Sign in and pick up where you left off." />
 
             {/* Form */}
             <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
@@ -162,7 +145,7 @@ const Login = () => {
         </div>
 
         {/* Right Side - Benefits (Hidden on mobile) */}
-        <div className="hidden lg:flex lg:flex-1 bg-gradient-to-br from-primary-600 to-primary text-white p-12 items-center justify-center relative overflow-hidden">
+        <div className="auth-benefits hidden lg:flex lg:flex-1 bg-gradient-to-br from-primary-600 to-primary text-white p-12 items-center justify-center relative overflow-hidden">
           {/* Background Pattern */}
           <div className="absolute inset-0 opacity-10">
             <div className="absolute inset-0" style={{
@@ -170,11 +153,6 @@ const Login = () => {
               backgroundSize: '40px 40px'
             }}></div>
           </div>
-          <GridPattern
-            className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)] opacity-20"
-            width={60}
-            height={60}
-          />
 
 
 

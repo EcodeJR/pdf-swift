@@ -12,11 +12,15 @@ export default function ToolHeader({
     <span className={`tool-symbol tone-${tool.tone}`}>
       <tool.icon />
     </span>
+    <span className="eyebrow">{tool.category} your documents</span>
     <h1>
       {tool.name}
     </h1>
     <p>
       {tool.description}
     </p>
+    <ol className="tool-journey" aria-label="Your document workflow">
+      {['Add your file', 'Make it yours', 'Download the result'].map((step, index) => <li key={step}><span>{String(index + 1).padStart(2, '0')}</span>{step}</li>)}
+    </ol>
   </header>;
 }

@@ -90,7 +90,7 @@ const EditPdf = () => {
         <ToolHeader path="/edit-pdf" />
 
         {/* Main Content */}
-        <fieldset disabled={loading} aria-busy={loading} aria-label="Document options" className="min-w-0 bg-white rounded-lg shadow-lg p-4 sm:p-8">
+        <fieldset disabled={loading} aria-busy={loading} aria-label="Document options" className="workspace-panel min-w-0 bg-white rounded-lg shadow-lg p-4 sm:p-8">
           {!result ? (
             <>
               {recoverable && <div className="mb-6 rounded-lg bg-primary-50 p-4"><p>A saved editing draft is available on this device.</p><div className="mt-2 flex flex-wrap gap-3"><button className="btn-primary" onClick={()=>{setSelectedFile(recoverable.file);setEditorMode(recoverable.mode==='flow'?'flow':'page');setShowEditor(true);setRecoverable(null);}}>Resume {recoverable.file.name}</button><button onClick={async()=>{await deleteDraft(recoverable.key);setRecoverable(null);}}>Discard draft</button></div></div>}
