@@ -7,9 +7,40 @@ import fitz
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "utils"))
 from importFlowPdf import import_flow
+from editorSource import read_source
 
 
 class FlowImport(unittest.TestCase):
+    def test_source_keeps_mixed_fonts_colors_and_original_embedded_font_bytes(self):
+        with fitz.open() as doc:
+            page=doc.new_page()
+            page.insert_text((40,90),'Regular',fontname='tiro',fontsize=12,color=(1,0,0))
+            page.insert_text((100,90),'Bold italic',fontname='tibi',fontsize=12)
+            font_path=os.path.join(os.path.dirname(__file__),'..','assets','fonts','NotoSans-Italic.ttf')
+            page.insert_font(fontname='Original',fontfile=font_path)
+            page.insert_text((40,120),'Embedded font',fontname='Original',fontsize=15)
+            result=read_source(doc)
+            runs=result['pages'][0]['runs']
+            self.assertEqual(runs[0]['fill'],'#ff0000')
+            self.assertEqual(runs[1]['fontStyle'],'italic')
+            self.assertEqual(runs[1]['fontWeight'],'bold')
+            self.assertNotEqual(runs[0]['fontFamily'],runs[1]['fontFamily'])
+            original=result['fonts'][runs[2]['fontFamily']]
+            self.assertTrue(original['available'])
+            with open(font_path,'rb') as font_file:
+                self.assertEqual(base64.b64decode(original['data']),font_file.read())
+
+    def test_flow_rejects_mixed_formatting_instead_of_flattening_it(self):
+        with tempfile.TemporaryDirectory() as work:
+            path=os.path.join(work,'mixed.pdf')
+            with fitz.open() as doc:
+                page=doc.new_page()
+                page.insert_text((40,90),'Regular ',fontname='tiro',fontsize=12)
+                page.insert_text((85,90),'italic',fontname='tiit',fontsize=12)
+                doc.save(path)
+            with self.assertRaisesRegex(ValueError,'mixed formatting'):
+                import_flow(path)
+
     def test_import_keeps_headers_footers_and_artwork_out_of_body_story(self):
         with tempfile.TemporaryDirectory() as work:
             path = os.path.join(work, "source.pdf")

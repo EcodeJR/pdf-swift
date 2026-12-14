@@ -4,12 +4,14 @@ import contextlib
 import json
 import sys
 import fitz
+from editorSource import read_source, font_name
 
 
 def import_flow(source):
     with fitz.open(source) as document:
         if len(document) > 30:
             raise ValueError("Document Flow currently supports up to 30 source pages.")
+        source_info = read_source(document)
         pages, paragraphs = [], []
         for index, page in enumerate(document):
             if page.rotation:
@@ -41,11 +43,19 @@ def import_flow(source):
                     continue
                 text = " ".join("".join(span["text"] for span in line["spans"]).strip() for line in lines).strip()
                 first = spans[0]
+                if not 6 <= first['size'] <= 72:
+                    raise ValueError('Use the page editor to preserve font sizes outside the Document Flow range (6-72 points).')
+                matching = next((run for run in source_info['pages'][index]['runs'] if run['text'] == first['text'] and abs(run['origin'][1]-first['origin'][1]) < .1), None)
+                family = matching['fontFamily'] if matching else None
+                if not family or not source_info['fonts'][family]['available']:
+                    raise ValueError('The original font cannot be reused in Document Flow. Use the page editor to preserve this document.')
+                if any(font_name(span['font']) != font_name(first['font']) or abs(span['size']-first['size']) > .1 or span['color'] != first['color'] or span['flags'] != first['flags'] for span in spans):
+                    raise ValueError('This paragraph contains mixed formatting. Use the page editor to preserve each text style.')
                 blocks.append((rect, first["size"]))
                 paragraphs.append({"id": f"paragraph-{len(paragraphs)}", "text": text,
-                    "fontSize": max(6, min(72, first["size"])), "fontWeight": "bold" if first["flags"] & 16 else "normal",
+                    "fontFamily": family, "fontSize": max(6, min(72, first["size"])), "fontWeight": "bold" if first["flags"] & 16 else "normal",
                     "fontStyle": "italic" if first["flags"] & 2 else "normal", "fill": f"#{first['color']:06x}",
-                    "lineHeight": 1.4, "textAlign": "left"})
+                    "lineHeight": max(1.1, min(2.5, (lines[1]['spans'][0]['origin'][1]-lines[0]['spans'][0]['origin'][1])/first['size'])) if len(lines)>1 else 1.4, "textAlign": "left"})
                 for line in lines:
                     region = fitz.Rect(line["bbox"])
                     regions.append({"left": region.x0, "top": region.y0, "width": region.width, "height": region.height})
@@ -87,8 +97,8 @@ def import_flow(source):
             raise ValueError("No editable body text was found. Use OCR or the page editor for scans.")
         if sum(len(p["text"]) for p in paragraphs) > 100000:
             raise ValueError("Document Flow currently supports up to 100,000 characters.")
-        result = {"pages": pages, "paragraphs": paragraphs}
-        if len(json.dumps(result)) > 7 * 1024 * 1024:
+        result = {"pages": pages, "paragraphs": paragraphs, "fonts": source_info['fonts']}
+        if len(json.dumps(result)) > 32 * 1024 * 1024:
             raise ValueError("This document has too much artwork for Document Flow. Use the page editor.")
         return result
 
@@ -97,6 +107,14 @@ if __name__ == "__main__":
     try:
         with contextlib.redirect_stdout(sys.stderr):
             result = import_flow(sys.argv[1])
-        print(json.dumps({"success": True, **result}))
+        response = {"success": True, **result}
     except ValueError as error:
-        print(json.dumps({"success": False, "message": str(error)}))
+        response = {"success": False, "message": str(error)}
+    except Exception as error:
+        print(str(error), file=sys.stderr)
+        response = {"success": False, "message": "This PDF could not be read by Document Flow. Try the page editor, or save a fresh copy of the PDF and reopen it."}
+    if '--output' in sys.argv:
+        with open(sys.argv[sys.argv.index('--output')+1], 'w', encoding='utf-8') as output:
+            json.dump(response, output)
+    else:
+        print(json.dumps(response))

@@ -37,7 +37,8 @@ import {
   FiAlignRight
 } from 'react-icons/fi';
 import api from '../services/api';
-import { groupTextItems, textGlyphs } from '../lib/editorLayout';
+import { textGlyphs, nativeTextRuns } from '../lib/editorLayout';
+import {installSourceFonts,installStandardAliases} from '../lib/editorFonts';
 import { draftKey, saveDraft, loadDraft, deleteDraft } from '../services/editorDrafts';
 
 // Use the bundled local worker so the app does not depend on CDN fetches.
@@ -63,25 +64,6 @@ const getScaledDimension = (object, axis) => {
   const size = Number(object?.[sizeKey] ?? 0);
   return Math.max(0, size * scale);
 };
-
-// ─── Font variant helper ──────────────────────────────────────────────────────
-// Extracts fontWeight and fontStyle from a PostScript-style font name string.
-// Used as a secondary fallback when PDF.js style objects don't carry these.
-const parseFontVariant = (fontName) => {
-  const name = String(fontName || '');
-  const isBold = /bold/i.test(name) || /-B(d|old)?$/i.test(name) || /MT-Bold/i.test(name) || /Black$/i.test(name) || /Heavy$/i.test(name) || /Demi/i.test(name) || /SemiBold/i.test(name) || /ExtraBold/i.test(name);
-  const isItalic = /italic/i.test(name) || /oblique/i.test(name) || /-It(a|al)?$/i.test(name) || /-Slanted/i.test(name);
-  return {
-    fontWeight: isBold ? 'bold' : 'normal',
-    fontStyle: isItalic ? 'italic' : 'normal'
-  };
-};
-
-// ─── PDF → Web font mapping ───────────────────────────────────────────────────
-// Maps PostScript/PDF font family names to web-safe equivalents.
-// Add new entries here when you see console warnings about unmapped fonts.
-// A bundled font gives the browser and PDF exporter identical glyph metrics.
-const mapPdfFontToWebFont = () => 'Noto Sans';
 
 const extractCanvasSnapshot = (canvas, currentPage, pageMeta = {}) => {
   if (!canvas) {
@@ -109,7 +91,7 @@ const extractCanvasSnapshot = (canvas, currentPage, pageMeta = {}) => {
         visible: object.visible !== false,
         left, top, angle:rotation, scaleX, scaleY,
         opacity: Number(object.source === 'pdf' ? (object.contentOpacity ?? 1) : (object.opacity ?? 1)),
-        modified: Boolean(object.modified)
+        modified: Boolean(object.modified || (object.source === 'pdf' && object.text !== object.originalText))
       };
 
       if (TEXT_TYPES.has(object.type)) {
@@ -153,7 +135,7 @@ const extractCanvasSnapshot = (canvas, currentPage, pageMeta = {}) => {
           underline: Boolean(object.underline),
           textAlign: object.textAlign || 'left',
           lineHeight: Number(object.lineHeight ?? 1.16),
-          modified: Boolean(object.modified),
+          modified: base.modified,
           originalRegions: object.originalRegions,
           styles: JSON.parse(JSON.stringify(object.styles || {})),
           glyphs: textGlyphs(object)
@@ -450,6 +432,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
   const isLoadingPageRef = useRef(false);
   const imageInputRef = useRef(null);
   const fileBufferRef = useRef(null);
+  const sourceRef = useRef(null);
 
   const [numPages, setNumPages] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
@@ -851,106 +834,8 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
         throw new Error(`Unable to render page background for page ${pageNumber}. ${renderError?.message || ''}`.trim());
       }
 
-      const textContent = await page.getTextContent();
-
-
-      // PDF.js returns coordinates in PDF user space (origin at bottom-left).
-      // The rendered viewport is at renderScale, so canvas-space dimensions are:
-      //   canvasWidth  = pdfPageWidth  * renderScale
-      //   canvasHeight = pdfPageHeight * renderScale
-      // To convert a PDF baseline Y (Y=0 at bottom) to canvas top (Y=0 at top):
-      //   canvasTop = (pdfPageHeight - pdfBaselineY) * renderScale - fontSize_canvas
-      // where fontSize_canvas = pdfFontSize * renderScale.
-      const pdfPageHeight = page.getViewport({ scale: 1 }).height;
-      const rs = viewport.scale || safeScale; // render scale
-
-      const rawTextItems = (textContent.items || [])
-        .map((item, index) => {
-          const pdfFontSize = Math.max(4, Math.hypot(item.transform?.[2] || 0, item.transform?.[3] || 0) || 12);
-          const pdfLeft = Number(item.transform?.[4] ?? 0);
-          const pdfBaselineY = Number(item.transform?.[5] ?? 0);
-
-          const style = textContent.styles?.[item.fontName] || {};
-          const ascent = Number.isFinite(Number(style.ascent)) ? Number(style.ascent) : 0.8;
-          const descent = Math.abs(Number.isFinite(Number(style.descent)) ? Number(style.descent) : 0.2);
-
-          // Derive font family
-          const fontFamily = mapPdfFontToWebFont(style.fontFamily || item.fontName);
-
-          // Derive weight / style — PDF.js style props are primary; font-name parse is fallback
-          const nameVariant = parseFontVariant(style.fontFamily || item.fontName);
-          const fontWeight = style.fontWeight || nameVariant.fontWeight;
-          const fontStyle = style.italic ? 'italic' : nameVariant.fontStyle;
-
-          // Canvas-space dimensions
-          const canvasFontSize = pdfFontSize * rs;
-          const mapped = pdfjsLib.Util.transform(viewport.transform, item.transform);
-          const angle = Math.atan2(mapped[1],mapped[0]);
-          const canvasLeft = mapped[4] + Math.sin(angle)*canvasFontSize*.879;
-          // Y-flip: PDF baseline at bottom → canvas top at top
-          const canvasBaselineY = mapped[5];
-          const canvasTop = canvasBaselineY - Math.cos(angle)*canvasFontSize*.879;
-          const canvasWidth = Math.max(canvasFontSize, Number(item.width ?? 0) * rs);
-          const canvasHeight = Math.max(canvasFontSize, canvasFontSize * (ascent + descent));
-
-          const sourceCorners = [
-            [mapped[4] + Math.sin(angle)*canvasFontSize*ascent, mapped[5] - Math.cos(angle)*canvasFontSize*ascent],
-            [mapped[4] + Math.cos(angle)*canvasWidth + Math.sin(angle)*canvasFontSize*ascent, mapped[5] + Math.sin(angle)*canvasWidth - Math.cos(angle)*canvasFontSize*ascent],
-            [mapped[4] - Math.sin(angle)*canvasFontSize*descent, mapped[5] + Math.cos(angle)*canvasFontSize*descent],
-            [mapped[4] + Math.cos(angle)*canvasWidth - Math.sin(angle)*canvasFontSize*descent, mapped[5] + Math.sin(angle)*canvasWidth + Math.cos(angle)*canvasFontSize*descent]
-          ];
-          const x0=Math.min(...sourceCorners.map(p=>p[0])), y0=Math.min(...sourceCorners.map(p=>p[1]));
-          return {
-            originalRegions:[{left:x0,top:y0,width:Math.max(...sourceCorners.map(p=>p[0]))-x0,height:Math.max(...sourceCorners.map(p=>p[1]))-y0}],
-            id: `pdf-text-${pageNumber}-${index}`,
-            type: 'i-text',
-            source: 'pdf',
-            deleted: false,
-            visible: true,
-            modified: false,
-            text: item.str || '',
-            originalText: item.str || '',
-            // Canvas-space geometry (used by Fabric for display)
-            left: canvasLeft,
-            top: canvasTop,
-            width: canvasWidth,
-            height: canvasHeight,
-            originalLeft: canvasLeft,
-            originalTop: canvasTop,
-            originalWidth: canvasWidth,
-            originalHeight: canvasHeight,
-            fontSize: canvasFontSize,
-            originalFontSize: canvasFontSize,
-            // PDF-space coordinates (used by server for reconstruction — no renderScale)
-            pdfLeft,
-            pdfBaselineY,
-            pdfTop: pdfPageHeight - pdfBaselineY - pdfFontSize,
-            pdfWidth: Math.max(pdfFontSize, Number(item.width ?? 0)),
-            pdfHeight: Math.max(pdfFontSize, pdfFontSize * (ascent + descent)),
-            pdfFontSize,
-            // Style
-            fontFamily,
-            fill: '#111827',
-            fontWeight,
-            fontStyle,
-            originalFontFamily: fontFamily,
-            originalFontWeight: fontWeight,
-            originalFontStyle: fontStyle,
-            originalPdfFontName: item.fontName || style.fontFamily || '',
-            pdfFontName: item.fontName || style.fontFamily || '',
-            underline: false,
-            textAlign: 'left',
-            lineHeight: 1.16, // will be refined below via Y-delta measurement
-            opacity: 1,
-            baseline: canvasBaselineY,
-            angle: Math.atan2(mapped[1], mapped[0]) * 180 / Math.PI,
-            scaleX: 1,
-            scaleY: 1
-          };
-        })
-        .filter((item) => String(item.text).trim().length > 0);
-
-      const textItems = groupTextItems(rawTextItems);
+      const sourcePage=sourceRef.current.pages[pageNumber-1];
+      const textItems=nativeTextRuns(sourcePage.runs,viewport.transform,pageNumber,sourcePage.transformationMatrix);
 
 
 
@@ -1090,6 +975,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     let cancelled = false;
+    let releaseFonts=()=>{},releaseAliases=()=>{};
 
     const initPdf = async () => {
       if (!file) return;
@@ -1103,9 +989,16 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
         if (cancelled) return;
         fileBufferRef.current = arrayBuffer.slice(0);
         await document.fonts.ready;
-        await Promise.all(['400 16px "Noto Sans"','bold 16px "Noto Sans"','italic 16px "Noto Sans"','bold italic 16px "Noto Sans"'].map(font=>document.fonts.load(font)));
-        draftIdRef.current = await draftKey(file);
-        const recovered = await loadDraft(draftIdRef.current).catch(()=>null);
+        Promise.all(['400 16px "Noto Sans"','bold 16px "Noto Sans"','italic 16px "Noto Sans"','bold italic 16px "Noto Sans"'].map(font=>document.fonts.load(font))).catch(()=>{});
+        draftIdRef.current = await draftKey(file).catch(()=>null);
+        const recovered = draftIdRef.current?await loadDraft(draftIdRef.current).catch(()=>null):null;
+        const sourceForm=new FormData();sourceForm.append('file',file);
+        const {data:source}=await api.post('/convert/editor-source',sourceForm,{headers:{'Content-Type':'multipart/form-data'},timeout:180000});
+        if(!Array.isArray(source?.pages)||!source.fonts)throw new Error('Font-preserving editing is unavailable on this server. Please try again later.');
+        if(cancelled)return;
+        sourceRef.current=source;
+        releaseFonts=await installSourceFonts(source.fonts);releaseAliases=await installStandardAliases(source.fonts);
+        if(cancelled){releaseFonts();releaseAliases();return;}
 
 
         if (loadingTaskRef.current?.destroy) {
@@ -1150,6 +1043,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
 
     return () => {
       cancelled = true;
+      releaseFonts();releaseAliases();
       loadingTaskRef.current?.destroy();
     };
   }, [file]);
@@ -1412,6 +1306,8 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
 
   const handleSave = async () => {
     if (isLoadingPageRef.current || saving) return;
+    const active=fabricCanvasRef.current?.getActiveObject();
+    if(active?.isEditing) active.exitEditing();
     const currentPage = currentPageRef.current;
     const snapshot = getCurrentPageSerialized();
     if (snapshot) {
@@ -1438,7 +1334,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
         await saveDraft({key:draftIdRef.current,file,pages:pages.map(({backgroundDataUrl,...page})=>page)}).catch(()=>{});
       }
       await onSave({
-        pages: pages.map(({backgroundDataUrl,...page})=>({...page,objects:page.objects.filter(object=>object.source !== 'pdf' || object.modified || object.deleted)})).filter(page=>page.objects.length),
+        pages: pages.map(({backgroundDataUrl,...page})=>({...page,objects:page.objects.filter(object=>object.source !== 'pdf' || object.modified || object.deleted || object.text !== object.originalText)})).filter(page=>page.objects.length),
         currentPage,
         totalPages: numPages,
         sourceFileName: file?.name || 'document.pdf'
@@ -1642,16 +1538,21 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
                       value={textStyle.fontFamily}
                       onChange={(event) => {
                         const nextValue = event.target.value;
-                        setTextStyle((prev) => ({ ...prev, fontFamily: nextValue }));
-                        applyTextStyle({ fontFamily: nextValue });
+                        const source=sourceRef.current?.fonts?.[nextValue];
+                        const update={fontFamily:nextValue,...(source?{fontWeight:source.fontWeight||'normal',fontStyle:source.fontStyle||'normal'}:{})};
+                        setTextStyle((prev) => ({ ...prev, ...update }));
+                        applyTextStyle(update);
                       }}
                       className="w-full rounded-lg border border-slate-200 px-3 py-2"
                     >
+                      {textStyle.fontFamily==='PDFSwiftFont0'&&<option value="PDFSwiftFont0">Original font (not reusable)</option>}
+                      {Object.entries(sourceRef.current?.fonts||{}).map(([value,font])=><option key={value} value={value}>{font.name} (original)</option>)}
                       {FONT_FAMILIES.map((family) => (
                         <option key={family.value} value={family.value}>{family.label}</option>
                       ))}
                     </select>
                   </label>
+                  {textStyle.fontFamily.startsWith('PDFSwiftFont') && !sourceRef.current?.fonts?.[textStyle.fontFamily]?.available && <p role="alert" className="text-xs text-amber-800">This original font cannot be reused for editing. Choose a replacement explicitly, or leave this text unchanged.</p>}
 
                   <label className="block text-sm">
                     <span className="mb-1 block font-medium text-slate-700">Color</span>
@@ -1739,7 +1640,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
                 <p>Pages: {numPages}</p>
                 <p>Active item: {selectedType || 'None'}</p>
                 <p role="status">{draftStatus}</p>
-                <p className="text-xs">Edits use Noto Sans. Complex layouts may need adjustment; preview the exported file.</p>
+                <p className="text-xs">Existing text keeps its source font, size and color. Edit individual text runs to preserve surrounding formatting. Preview the exported file before sharing.</p>
                 <label className="block">Zoom <select value={zoom} onChange={e=>setZoom(Number(e.target.value))}>{[.5,.75,1,1.25,1.5,2].map(value=><option key={value} value={value}>{Math.round(value*100)}%</option>)}</select></label>
                 {saveError && <p role="alert" className="text-red-700">{saveError}</p>}
               </div>

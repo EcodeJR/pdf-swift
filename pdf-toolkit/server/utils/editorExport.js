@@ -35,6 +35,8 @@ const inverseViewport = (data, height) => {
   return (x,y) => ({ x: (d*(x-e)-c*(y-f))/det, y: (-b*(x-e)+a*(y-f))/det });
 };
 const fontsByDocument = new WeakMap();
+const sourceFontsByDocument = new WeakMap();
+const setSourceFonts = (doc, fonts) => sourceFontsByDocument.set(doc, fonts);
 const getFont = async (doc, style = {}) => {
   doc.registerFontkit(fontkit);
   const bold = /bold/i.test(String(style.fontWeight)) || Number(style.fontWeight) >= 600;
@@ -42,6 +44,29 @@ const getFont = async (doc, style = {}) => {
   const variant = bold ? (italic ? 'BoldItalic' : 'Bold') : (italic ? 'Italic' : 'Regular');
   let cache = fontsByDocument.get(doc);
   if (!cache) { cache = new Map(); fontsByDocument.set(doc, cache); }
+  if (/^PDFSwiftFont\d+$/.test(style.fontFamily || '')) {
+    const sources = sourceFontsByDocument.get(doc);
+    let source = sources?.[style.fontFamily];
+    if (!source?.available) throw new Error('The original font is not reusable. Select a replacement font explicitly before exporting this text.');
+    if (!source.standard && source.fontWeight && (bold !== (source.fontWeight === 'bold') || italic !== (source.fontStyle === 'italic'))) {
+      const family = name => name.replace(/^[A-Z]{6}\+/, '').replace(/bold|italic|oblique|regular|normal|[\s,-]|\d+$/gi,'').toLowerCase();
+      source = Object.values(sources).find(font => font.available && family(font.name) === family(source.name) && (font.fontWeight === 'bold') === bold && (font.fontStyle === 'italic') === italic);
+      if (!source) throw new Error('The original font does not include this style. Select a replacement font explicitly to use this formatting.');
+    }
+    const key = style.fontFamily + variant;
+    if (!cache.has(key)) {
+      if (source.standard) {
+        let name = source.standard;
+        if (/^Helvetica/.test(name)) name = 'Helvetica' + (bold ? '-Bold' : '') + (italic ? (bold ? 'Oblique' : '-Oblique') : '');
+        if (/^Times/.test(name)) name = bold ? (italic ? 'Times-BoldItalic' : 'Times-Bold') : (italic ? 'Times-Italic' : 'Times-Roman');
+        if (/^Courier/.test(name)) name = 'Courier' + (bold ? '-Bold' : '') + (italic ? (bold ? 'Oblique' : '-Oblique') : '');
+        cache.set(key, doc.embedFont(name));
+      } else {
+        cache.set(key, doc.embedFont(Buffer.from(source.data, 'base64'), {subset:true}));
+      }
+    }
+    return cache.get(key);
+  }
   if (!cache.has(variant)) cache.set(variant, doc.embedFont(await fs.readFile(path.join(__dirname, '../assets/fonts', `NotoSans-${variant}.ttf`)), { subset: true }));
   return cache.get(variant);
 };
@@ -121,4 +146,4 @@ const drawCanvasPageOverlay = async (page, data, doc) => {
     } finally { page.pushOperators(popGraphicsState()); }
   }
 };
-module.exports = { drawCanvasPageOverlay, removalRegions, getFont, changed, inverseViewport, color, validateGlyphs };
+module.exports = { drawCanvasPageOverlay, removalRegions, getFont, setSourceFonts, changed, inverseViewport, color, validateGlyphs };

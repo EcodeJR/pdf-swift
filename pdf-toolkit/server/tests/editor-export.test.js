@@ -1,7 +1,16 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { PDFDocument } = require('pdf-lib');
-const { drawCanvasPageOverlay, removalRegions, inverseViewport, getFont, validateGlyphs } = require('../utils/editorExport');
+const { drawCanvasPageOverlay, removalRegions, inverseViewport, getFont, setSourceFonts, validateGlyphs } = require('../utils/editorExport');
+
+test('source standard fonts are reused and unavailable originals never silently substitute',async()=>{
+  const doc=await PDFDocument.create();
+  setSourceFonts(doc,{PDFSwiftFont7:{available:true,standard:'Times-BoldItalic'}});
+  assert.equal((await getFont(doc,{fontFamily:'PDFSwiftFont7',fontWeight:'bold',fontStyle:'italic'})).name,'Times-BoldItalic');
+  await assert.rejects(()=>getFont(doc,{fontFamily:'PDFSwiftFont8'}),/original font is not reusable/);
+  const font=await getFont(doc,{fontFamily:'PDFSwiftFont7',fontWeight:'bold',fontStyle:'italic'});
+  assert.throws(()=>validateGlyphs(font,'\u20a6'),/U\+20A6/);
+});
 
 test('canvas coordinates map back at arbitrary rendering scale', () => {
   assert.deepEqual(inverseViewport({renderScale:1.5},842)(150,150),{x:100,y:742});

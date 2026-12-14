@@ -3,11 +3,12 @@ import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import api from '../services/api';
 import {draftKey,loadDraft,saveDraft,deleteDraft} from '../services/editorDrafts';
 import {paginateDocument,flowExport} from '../lib/documentFlow';
+import {installSourceFonts,installStandardAliases} from '../lib/editorFonts';
 
-const styleFor = paragraph => ({fontFamily:'Noto Sans',fontSize:paragraph.fontSize,fontWeight:paragraph.fontWeight,
+const styleFor = paragraph => ({fontFamily:paragraph.fontFamily||'Noto Sans',fontSize:paragraph.fontSize,fontWeight:paragraph.fontWeight,
   fontStyle:paragraph.fontStyle,color:paragraph.fill,lineHeight:`${paragraph.fontSize*paragraph.lineHeight}px`,
   textDecoration:paragraph.underline?'underline':'none',textAlign:paragraph.textAlign});
-const fontFor = paragraph => `${paragraph.fontStyle||'normal'} ${paragraph.fontWeight||'normal'} ${paragraph.fontSize}px "Noto Sans"`;
+const fontFor = paragraph => `${paragraph.fontStyle||'normal'} ${paragraph.fontWeight||'normal'} ${paragraph.fontSize}px "${paragraph.fontFamily||'Noto Sans'}"`;
 
 export default function FlowPdfEditor({file,onSave,onCancel}) {
   const [model,setModel]=useState(null),[paragraphs,setParagraphs]=useState([]),[selected,setSelected]=useState(null);
@@ -33,20 +34,22 @@ export default function FlowPdfEditor({file,onSave,onCancel}) {
   },[model,paragraphs]);
 
   useEffect(()=>{
-    let active=true;const controller=new AbortController();
+    let active=true;const controller=new AbortController();let releaseFonts=()=>{},releaseAliases=()=>{};
     (async()=>{
       try{
-        await Promise.all(['400','bold','italic','bold italic'].map(weight=>document.fonts.load(`${weight} 16px "Noto Sans"`)));
-        key.current=(await draftKey(file))+':flow';
-        const recovered=await loadDraft(key.current).catch(()=>null);
+        key.current=await draftKey(file).then(value=>value+':flow').catch(()=>null);
+        const recovered=key.current?await loadDraft(key.current).catch(()=>null):null;
         const form=new FormData();form.append('file',file);
         const {data}=await api.post('/convert/flow-import',form,{headers:{'Content-Type':'multipart/form-data'},signal:controller.signal,timeout:180000});
-        if(!active)return;
+        if(!Array.isArray(data?.pages)||!Array.isArray(data?.paragraphs)||!data.paragraphs.length||!data.fonts||data.paragraphs.some(p=>!p.fontFamily))throw new Error('Document Flow is unavailable on this server. Please try again later.');
+        releaseFonts=await installSourceFonts(data.fonts);releaseAliases=await installStandardAliases(data.fonts);
+        if(data.paragraphs.some(p=>data.fonts?.[p.fontFamily]?.available===false))throw new Error('The original font could not be loaded for editing. Try the page editor to preserve this document.');
+        if(!active){releaseFonts();releaseAliases();return;}
         const initial=recovered?.mode==='flow'?recovered.paragraphs:data.paragraphs;
         latest.current={paragraphs:initial,dirty:Boolean(recovered)};
         history.current={entries:[initial],index:0,at:0};
-        setParagraphs(initial);setModel(data);setSelected(initial[0]?.id);setStatus(recovered?'Recovered your Document Flow draft':'Ready');
-      }catch(error){if(active){setError(error.response?.data?.message||'Could not prepare Document Flow. Please try the page editor.');setStatus('');}}
+        setParagraphs(initial);setModel(data);setSelected(initial[0]?.id);setStatus(recovered?'Recovered your Document Flow draft':key.current?'Ready':'Ready. Device drafts are unavailable; download your edits before leaving.');
+      }catch(error){if(active){setError(error.response?.data?.message||(error.code==='ECONNABORTED'?'Document Flow preparation timed out. Try a smaller PDF.':error.message||'Could not prepare Document Flow. Please try the page editor.'));setStatus('');}}
     })();
     const beforeUnload=event=>{if(latest.current.dirty){event.preventDefault();event.returnValue='';}};
     window.addEventListener('beforeunload',beforeUnload);
@@ -54,11 +57,12 @@ export default function FlowPdfEditor({file,onSave,onCancel}) {
       active=false;controller.abort();window.removeEventListener('beforeunload',beforeUnload);
       if(timer.current && key.current && latest.current.dirty)saveDraft({key:key.current,file,mode:'flow',paragraphs:latest.current.paragraphs}).catch(()=>{});
       clearTimeout(timer.current);
+      releaseFonts();releaseAliases();
     };
   },[file]);
 
   const persist=async()=>{
-    if(!key.current)return;
+    if(!key.current)throw new Error('Device drafts are unavailable');
     await saveDraft({key:key.current,file,mode:'flow',paragraphs:latest.current.paragraphs});
   };
   const update=(next,position,group=false)=>{
@@ -133,7 +137,7 @@ export default function FlowPdfEditor({file,onSave,onCancel}) {
     setSaving(true);setError('');clearTimeout(timer.current);timer.current=null;
     try{
       await persist().catch(()=>{});
-      await onSave(flowExport(layout.pages,paragraphs,model.pages,metrics,measure));
+      await onSave(latest.current.dirty?flowExport(layout.pages,paragraphs,model.pages,metrics,measure):{pages:[]});
       latest.current.dirty=false;await deleteDraft(key.current).catch(()=>{});
     }catch(error){setError(error.message||'Could not save the document. Your draft is retained.');}
     finally{setSaving(false);}
@@ -159,7 +163,7 @@ export default function FlowPdfEditor({file,onSave,onCancel}) {
     <div className="flex-1 min-h-0 flex flex-col md:flex-row">
       <aside className="flow-sidebar bg-white p-4 border-r md:w-64 shrink-0 overflow-auto space-y-3">
         <p className="text-sm">Type directly on a page. Body paragraphs continue onto later pages as they grow. Enter starts a paragraph; Shift+Enter inserts a line break.</p>
-        <p className="text-xs text-slate-600">Headers, footers and artwork stay fixed. Text flows above or below artwork. Formatting is applied per paragraph using Noto Sans; mixed formatting is simplified.</p>
+        <p className="text-xs text-slate-600">Headers, footers and artwork stay fixed. Text inherits its original font, size and color. Use the page editor for mixed formatting and positioned layouts.</p>
         {active&&<fieldset disabled={saving} className="space-y-3">
           <legend className="font-medium mb-2">Paragraph formatting</legend>
           <label className="block text-sm">Font size <input aria-label="Paragraph font size" type="number" min="6" max="72" value={active.fontSize} onChange={event=>format({fontSize:Math.max(6,Math.min(72,Number(event.target.value)||12))})} className="border rounded w-20 p-1"/></label>

@@ -64,7 +64,7 @@ const parseJsonField = (value, fallback) => {
   return value;
 };
 
-const {runPythonScript,renderPdfPages}=require('../utils/pythonService');
+const {runPythonScript,runPythonJson,renderPdfPages}=require('../utils/pythonService');
 
 const toRgbColor = (color, defaultColor = rgb(0, 0, 0)) => {
   if (!color) return defaultColor;
@@ -910,6 +910,10 @@ exports.editPdf = async (req, res) => {
         } finally { await fs.rm(work, { recursive: true, force: true }); }
       }
       const rebuiltPdfDoc = await PDFDocument.load(preparedBytes);
+      if (canvasData.pages.some(page => page.objects?.some(item => /^PDFSwiftFont/.test(item.fontFamily || '') || item.glyphs?.some(g => /^PDFSwiftFont/.test(g.style?.fontFamily || ''))))) {
+        const source = await runPythonJson(path.join(__dirname, '../utils/editorSource.py'), [req.file.path, '--fonts-only']);
+        require('../utils/editorExport').setSourceFonts(rebuiltPdfDoc, source.fonts);
+      }
       for (const page of plan.added) rebuiltPdfDoc.addPage([page.width, page.height]);
 
       const rebuiltPages = rebuiltPdfDoc.getPages();
@@ -1097,7 +1101,7 @@ exports.editPdf = async (req, res) => {
   } catch (error) {
     console.error('PDF editing error:', error);
     res.status(500).json({
-      message: error.message?.startsWith('The export font') || error.message?.startsWith('Invalid editor') ? error.message : 'Could not edit this PDF. Native text replacement requires Python and the configured PDF dependencies.',
+      message: error.message?.startsWith('The export font') || error.message?.startsWith('The original font') || error.message?.startsWith('Invalid editor') ? error.message : 'Could not edit this PDF. Native text replacement requires Python and the configured PDF dependencies.',
       error: error.message
     });
   }
@@ -1520,13 +1524,24 @@ exports.renderPages = async (req, res) => {
 
 exports.importFlow = async (req, res) => {
   try {
-    const {stdout} = await runPythonScript(path.join(__dirname, '../utils/importFlowPdf.py'), [req.file.path]);
-    const result = JSON.parse(stdout);
+    if (!req.file) return res.status(400).json({message:'Choose a PDF to open in Document Flow.'});
+    const result = await runPythonJson(path.join(__dirname, '../utils/importFlowPdf.py'), [req.file.path]);
     return res.status(result.success ? 200 : 422).json(result);
   } catch (error) {
-    console.warn('Document Flow import failed:',error.code || error.name);
-    return res.status(422).json({message:'Document Flow could not import this PDF. Try the page editor instead.'});
+    console.warn('Document Flow import failed:',error.code || error.name, error.stderr || error.message);
+    return res.status(503).json({message:'Document Flow is unavailable on this server. The server PDF processing service needs attention. Please try again later.'});
   } finally { if (req.file?.path) await fs.unlink(req.file.path).catch(()=>{}); }
+};
+
+exports.editorSource = async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({message:'Choose a PDF to edit.'});
+    const result = await runPythonJson(path.join(__dirname, '../utils/editorSource.py'), [req.file.path]);
+    return res.json(result);
+  } catch (error) {
+    console.warn('PDF source inspection failed:', error.code || error.name);
+    return res.status(422).json({message:'Could not read the original PDF fonts. Check that the server PDF dependencies are installed, or try another PDF.'});
+  } finally {if (req.file?.path) await fs.unlink(req.file.path).catch(()=>{});}
 };
 
 const { withOutputStorage } = require('../utils/storageService');
