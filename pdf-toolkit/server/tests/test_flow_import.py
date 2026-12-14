@@ -11,6 +11,26 @@ from editorSource import read_source
 
 
 class FlowImport(unittest.TestCase):
+    def test_import_accepts_100_pages_without_rasterizing_plain_text_backgrounds(self):
+        with tempfile.TemporaryDirectory() as work:
+            path = os.path.join(work, 'long.pdf')
+            with fitz.open() as doc:
+                for number in range(100):
+                    page = doc.new_page()
+                    page.insert_text((40, 90), f'Body page {number + 1}.', fontsize=12)
+                doc.save(path)
+            result = import_flow(path)
+            self.assertEqual(len(result['pages']), 100)
+            self.assertEqual([p['text'] for p in result['paragraphs']],
+                             [f'Body page {number + 1}.' for number in range(100)])
+            self.assertTrue(all(p['backgroundDataUrl'] is None for p in result['pages']))
+            self.assertTrue(all(p['originalRegions'] for p in result['pages']))
+            with fitz.open(path) as doc:
+                doc.new_page()
+                doc.save(path + '.larger.pdf')
+            with self.assertRaisesRegex(ValueError, '101 pages.*100 source pages'):
+                import_flow(path + '.larger.pdf')
+
     def test_source_keeps_mixed_fonts_colors_and_original_embedded_font_bytes(self):
         with fitz.open() as doc:
             page=doc.new_page()

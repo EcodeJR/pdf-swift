@@ -144,7 +144,7 @@ const EditPdf = () => {
                   <option value="flow">Document Flow — reflow body text across pages</option>
                 </select>
               </label>
-              {editorMode==='flow'&&<p className="mt-2 text-sm text-slate-600">For body-text documents up to 30 pages. Paragraphs repaginate as you type using their source fonts. Headers, footers and artwork stay fixed; use the page editor for mixed formatting, tables or columns.</p>}
+              {editorMode==='flow'&&<p className="mt-2 text-sm text-slate-600">For body-text documents up to 100 pages. Paragraphs repaginate as you type using their source fonts. Headers, footers and artwork stay fixed; use the page editor for mixed formatting, tables or columns.</p>}
               <div className="mt-8">
                 <button
                   onClick={handleStartEditing}

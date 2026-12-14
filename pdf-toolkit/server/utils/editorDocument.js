@@ -5,7 +5,7 @@ const planEditorDocument = (data, originalCount) => {
   if (!Array.isArray(data.pages)) throw new Error('Invalid edited pages');
   const added = data.addedPages || [];
   const flow = data.layoutMode === 'flow';
-  if (!Array.isArray(added) || (!flow && added.length) || (flow && originalCount + added.length > Math.min(100, capabilities.maxPages))) throw new Error('Invalid added pages');
+  if (!Array.isArray(added) || (!flow && added.length) || (flow && originalCount + added.length > Math.min(200, capabilities.maxPages))) throw new Error('Invalid added pages');
   if (added.some(page => !Number.isFinite(page.width) || !Number.isFinite(page.height) || page.width < 72 || page.height < 72 || page.width > 2000 || page.height > 2000)) throw new Error('Invalid added page size');
   const total = originalCount + added.length;
   const outputPageCount=data.outputPageCount??total;
