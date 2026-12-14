@@ -896,10 +896,8 @@ exports.editPdf = async (req, res) => {
 
     if (canvasData?.pages?.length) {
 
-      if (!Array.isArray(canvasData.pages) || canvasData.pages.length > pdfDoc.getPageCount()) throw new Error('Invalid edited pages');
-      const pageNumbers = canvasData.pages.map(p => Number(p.pageNumber));
-      if (new Set(pageNumbers).size !== pageNumbers.length) throw new Error('Duplicate edited page');
-      const regions = removalRegions(canvasData.pages, pdfDoc.getPages());
+      const plan = require('../utils/editorDocument').planEditorDocument(canvasData, pdfDoc.getPageCount());
+      const regions = removalRegions(plan.sourcePages, pdfDoc.getPages());
       let preparedBytes = pdfBytes;
       if (regions.length) {
         const work = await fs.mkdtemp(path.join(require('os').tmpdir(), 'pdfswift-edit-'));
@@ -912,6 +910,7 @@ exports.editPdf = async (req, res) => {
         } finally { await fs.rm(work, { recursive: true, force: true }); }
       }
       const rebuiltPdfDoc = await PDFDocument.load(preparedBytes);
+      for (const page of plan.added) rebuiltPdfDoc.addPage([page.width, page.height]);
 
       const rebuiltPages = rebuiltPdfDoc.getPages();
       for (let index = 0; index < canvasData.pages.length; index += 1) {
@@ -933,6 +932,7 @@ exports.editPdf = async (req, res) => {
       }
 
 
+      while(rebuiltPdfDoc.getPageCount()>plan.outputPageCount)rebuiltPdfDoc.removePage(rebuiltPdfDoc.getPageCount()-1);
       editedPdfBytes = await rebuiltPdfDoc.save();
 
 
@@ -1517,6 +1517,17 @@ exports.renderPages = async (req, res) => {
 
 
 
+
+exports.importFlow = async (req, res) => {
+  try {
+    const {stdout} = await runPythonScript(path.join(__dirname, '../utils/importFlowPdf.py'), [req.file.path]);
+    const result = JSON.parse(stdout);
+    return res.status(result.success ? 200 : 422).json(result);
+  } catch (error) {
+    console.warn('Document Flow import failed:',error.code || error.name);
+    return res.status(422).json({message:'Document Flow could not import this PDF. Try the page editor instead.'});
+  } finally { if (req.file?.path) await fs.unlink(req.file.path).catch(()=>{}); }
+};
 
 const { withOutputStorage } = require('../utils/storageService');
 for (const [name, type] of Object.entries({pdfToWord:'pdf-to-word',pdfToExcel:'pdf-to-excel',pdfToJpg:'pdf-to-jpg',wordToPdf:'word-to-pdf',excelToPdf:'excel-to-pdf',jpgToPdf:'jpg-to-pdf',compressPdf:'compress-pdf',mergePdf:'merge-pdf',splitPdf:'split-pdf',editPdf:'edit-pdf',protectPdf:'protect-pdf',watermarkPdf:'watermark-pdf',unlockPdf:'unlock-pdf'})) exports[name] = withOutputStorage(exports[name], type);

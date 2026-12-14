@@ -113,3 +113,37 @@ test('PDF table conversion produces spreadsheet cells instead of a simulated suc
     assert.ok(cells.some(row=>row.includes('Bolt')&&row.includes('100')));
   }finally{await fs.unlink(file.path).catch(()=>{});if(result?.fileName)await fs.unlink(path.join(root,result.fileName)).catch(()=>{});}
 });
+
+test('Document Flow imports native body geometry and exports real added PDF pages',async t=>{
+  t.mock.method(Conversion,'create',async data=>({...data,_id:crypto.randomUUID()}));
+  const file=await fixture(1);const copyName=crypto.randomUUID()+'.pdf';const copyPath=path.join(root,copyName);let output;
+  try{
+    await fs.copyFile(file.path,copyPath);
+    const imported=await call(controller.importFlow,{file:{...file,path:copyPath,filename:copyName},body:{}});
+    assert.equal(imported.status,200,JSON.stringify(imported));assert.equal(imported.pages.length,1);
+    assert.ok(imported.paragraphs.some(p=>p.text.includes('REMOVE THIS')));
+    output=await call(controller.editPdf,{file,ip:'127.0.0.1',body:{canvasData:JSON.stringify({layoutMode:'flow',addedPages:[{width:600,height:800}],pages:[
+      {...imported.pages[0],objects:[{source:'pdf',type:'textbox',deleted:true,modified:true,originalRegions:imported.pages[0].originalRegions},
+        {source:'new',type:'textbox',text:'FLOW FIRST',left:36,top:36,width:500,fontSize:14}]},
+      {pageNumber:2,renderScale:1,objects:[{source:'new',type:'textbox',text:'FLOW SECOND',left:36,top:36,width:500,fontSize:14}]}
+    ]})}});
+    assert.equal(output.status,200,JSON.stringify(output));
+    const outputPath=path.join(root,output.fileName);
+    assert.equal((await PDFDocument.load(await fs.readFile(outputPath))).getPageCount(),2);
+    const {stdout}=await require('../utils/pythonService').runPythonScript(path.join(__dirname,'inspect_pdf.py'),[outputPath]);
+    const {text}=JSON.parse(stdout);
+    assert.match(text,/FLOW FIRST/);assert.match(text,/FLOW SECOND/);assert.doesNotMatch(text,/REMOVE THIS|KEEP THIS/);
+  }finally{for(const location of [file.path,copyPath,output?.fileName&&path.join(root,output.fileName)].filter(Boolean))await fs.unlink(location).catch(()=>{});}
+});
+
+test('Document Flow removes empty trailing source pages after moving their body text',async t=>{
+  t.mock.method(Conversion,'create',async data=>({...data,_id:crypto.randomUUID()}));
+  const file=await fixture(2);let output;
+  try{
+    const pages=[1,2].map(pageNumber=>({pageNumber,renderScale:1,objects:[{source:'pdf',type:'textbox',deleted:true,modified:true,
+      originalRegions:[{left:40,top:70,width:250,height:110}]},...(pageNumber===1?[{source:'new',type:'textbox',text:'REFLOWED BODY',left:36,top:36,width:500,fontSize:14}]:[])]}));
+    output=await call(controller.editPdf,{file,ip:'127.0.0.1',body:{canvasData:JSON.stringify({layoutMode:'flow',outputPageCount:1,pages})}});
+    assert.equal(output.status,200,JSON.stringify(output));
+    assert.equal((await PDFDocument.load(await fs.readFile(path.join(root,output.fileName)))).getPageCount(),1);
+  }finally{await fs.unlink(file.path).catch(()=>{});if(output?.fileName)await fs.unlink(path.join(root,output.fileName)).catch(()=>{});}
+});

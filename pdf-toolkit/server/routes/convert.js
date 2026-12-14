@@ -54,5 +54,6 @@ router.post('/watermark-pdf', conversionRateLimiter, localUpload.fields([
 ]), watermarkPdf);
 router.post('/unlock-pdf', conversionRateLimiter, localUpload.single('file'), unlockPdf);
 router.post('/render-pages', requestLimiter, localUpload.single('file'), renderPages);
+router.post('/flow-import', requestLimiter, localUpload.single('file'), require('../controllers/conversionController').importFlow);
 
 module.exports = router;

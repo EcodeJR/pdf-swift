@@ -3,6 +3,7 @@ import { useDropzone } from 'react-dropzone';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../context/AuthContext';
 import PdfEditorCanvas from '../../components/PdfEditorCanvas';
+import FlowPdfEditor from '../../components/FlowPdfEditor';
 import VideoAdModal from '../../components/VideoAdModal';
 import api from '../../services/api';
 import { logEvent } from '../../services/analytics';
@@ -19,6 +20,7 @@ const EditPdf = () => {
   const [recoverable,setRecoverable]=useState(null);
   const [preview,setPreview]=useState(null);
   const [storageType,setStorageType]=useState('temporary');
+  const [editorMode,setEditorMode]=useState('page');
   useEffect(()=>{setRecoverable(null);latestDraft().then(setRecoverable).catch(()=>{});},[user?.id,user?._id]);
   const [selectedFile, setSelectedFile] = useState(null);
   const [showEditor, setShowEditor] = useState(false);
@@ -116,7 +118,7 @@ const EditPdf = () => {
         <div className="bg-white rounded-lg shadow-lg p-4 sm:p-8">
           {!result ? (
             <>
-              {recoverable && <div className="mb-6 rounded-lg bg-blue-50 p-4"><p>A saved editing draft is available on this device.</p><div className="mt-2 flex gap-3"><button className="btn-primary" onClick={()=>{setSelectedFile(recoverable.file);setShowEditor(true);setRecoverable(null);}}>Resume {recoverable.file.name}</button><button onClick={async()=>{await deleteDraft(recoverable.key);setRecoverable(null);}}>Discard draft</button></div></div>}
+              {recoverable && <div className="mb-6 rounded-lg bg-blue-50 p-4"><p>A saved editing draft is available on this device.</p><div className="mt-2 flex gap-3"><button className="btn-primary" onClick={()=>{setSelectedFile(recoverable.file);setEditorMode(recoverable.mode==='flow'?'flow':'page');setShowEditor(true);setRecoverable(null);}}>Resume {recoverable.file.name}</button><button onClick={async()=>{await deleteDraft(recoverable.key);setRecoverable(null);}}>Discard draft</button></div></div>}
               {/* File Upload */}
               <div
                 {...getRootProps()}
@@ -203,6 +205,13 @@ const EditPdf = () => {
 
               {user && <label className="mt-6 block text-sm">Save output to <select className="ml-2 border rounded p-2" value={storageType} onChange={event=>setStorageType(event.target.value)}><option value="temporary">Temporary storage (1 hour)</option><option value="cloud">Cloud storage (30 days)</option></select></label>}
               {/* Start Editing Button */}
+              <label className="block mt-6 text-sm font-medium">Editing mode
+                <select aria-label="Editing mode" value={editorMode} onChange={event=>setEditorMode(event.target.value)} className="block w-full border rounded p-2 mt-2">
+                  <option value="page">Page editor — preserve positioned layouts</option>
+                  <option value="flow">Document Flow — reflow body text across pages</option>
+                </select>
+              </label>
+              {editorMode==='flow'&&<p className="mt-2 text-sm text-slate-600">For body-text documents up to 30 pages. Paragraphs repaginate as you type, using Noto Sans. Headers, footers and artwork stay fixed; use the page editor for tables or columns.</p>}
               <div className="mt-8">
                 <button
                   onClick={handleStartEditing}
@@ -330,11 +339,11 @@ const EditPdf = () => {
       {/* PDF Editor Modal */}
       {
         showEditor && selectedFile && (
-          <PdfEditorCanvas
-            file={selectedFile}
-            onSave={handleSaveEdits}
-            onCancel={() => setShowEditor(false)}
-          />
+          React.createElement(editorMode==='flow'?FlowPdfEditor:PdfEditorCanvas, {
+            file:selectedFile,
+            onSave:handleSaveEdits,
+            onCancel:() => setShowEditor(false)
+          })
         )
       }
 
