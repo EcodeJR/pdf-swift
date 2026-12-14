@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '../context/AuthContext';
 import { FiUser, FiMail, FiLock, FiArrowRight, FiCheck, FiEye, FiEyeOff } from 'react-icons/fi';
@@ -14,11 +14,15 @@ const Register = () => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [formError,setFormError] = useState('');
   const { register } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if(loading)return;
+    setFormError('');
 
     if (!name || !email || !password || !confirmPassword) {
       toast.error('Please fill in all fields');
@@ -42,11 +46,11 @@ const Register = () => {
 
     setLoading(true);
     try {
-      await register(email, password, name);
+      await register(email.trim(), password, name.trim());
       toast.success('Account created successfully! Welcome to PDF Toolkit!');
-      navigate('/dashboard');
+      navigate(location.state?.from?.startsWith('/') && !location.state.from.startsWith('//') ? location.state.from : '/dashboard', {replace:true});
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Registration failed. Please try again.');
+      setFormError(error.response?.data?.message || 'Registration failed. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -55,21 +59,21 @@ const Register = () => {
   const features = [
     'Cloud storage for 30 days',
     'Fast file processing',
-    'Secure & encrypted storage',
+    'Find your exported files in one place',
     'Batch file conversions'
   ];
 
   return (
-    <div className="relative min-h-screen bg-secondary-50">
+    <div className="auth-page relative bg-secondary-50">
       {/* Grid Pattern Background */}
       <GridPattern
         className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)] opacity-20"
         width={60}
         height={60}
       />
-      <div className="min-h-screen flex relative z-10">
+      <div className="auth-layout flex relative z-10">
         {/* Left Side - Form */}
-        <div className="flex-1 flex items-center justify-center px-4 sm:px-6 lg:px-20 xl:px-24">
+        <div className="flex-1 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-20 xl:px-24">
           <div className="max-w-md w-full space-y-8">
             {/* Header */}
             <div className="text-center">
@@ -82,12 +86,13 @@ const Register = () => {
                 Create your account
               </h2>
               <p className="mt-2 text-body-sm text-gray-600">
-                Join thousands of users converting files instantly
+                Keep your document work in one place
               </p>
             </div>
 
             {/* Form */}
             <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
+              {formError&&<p role="alert" className="upload-error">{formError}</p>}
               <div className="space-y-5">
                 {/* Name Input */}
                 <div>
@@ -157,6 +162,8 @@ const Register = () => {
                     />
                     <button
                       type="button"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-pressed={showPassword}
                       onClick={() => setShowPassword(!showPassword)}
                       className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600 transition-colors"
                     >
@@ -187,6 +194,8 @@ const Register = () => {
                     />
                     <button
                       type="button"
+                      aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                      aria-pressed={showConfirmPassword}
                       onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                       className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600 transition-colors"
                     >
@@ -234,7 +243,7 @@ const Register = () => {
               <div className="text-center">
                 <p className="text-sm text-gray-600">
                   Already have an account?{' '}
-                  <Link to="/login" className="font-semibold text-primary-600 hover:text-primary-500">
+                  <Link to="/login" state={location.state} className="font-semibold text-primary-600 hover:text-primary-500">
                     Sign in
                   </Link>
                 </p>

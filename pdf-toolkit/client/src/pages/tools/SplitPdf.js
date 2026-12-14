@@ -1,3 +1,4 @@
+import ToolHeader from '../../components/ToolHeader';
 import DownloadButton from '../../components/DownloadButton';
 import React, { useState } from 'react';
 import { toast } from 'react-toastify';
@@ -50,31 +51,29 @@ const SplitPdf = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="tool-workspace min-h-screen bg-gray-50">
       <div className="max-w-4xl mx-auto px-4 py-12">
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-gray-900 mb-4">Split PDF</h1>
-          <p className="text-lg text-gray-600">Extract specific pages from your PDF</p>
-        </div>
+        <ToolHeader path="/split-pdf" />
 
-        <div className="bg-white rounded-lg shadow-lg p-8">
+        <fieldset disabled={loading} aria-busy={loading} aria-label="Document options" className="min-w-0 bg-white rounded-lg shadow-lg p-8">
           <FileUploader
-            onFilesSelect={(files) => setSelectedFiles(files)}
+            disabled={loading}
+            onFilesSelect={(files) => {setSelectedFiles(files);setConvertedFile(null);}}
             acceptedFiles={{ 'application/pdf': ['.pdf'] }}
             maxFiles={1}
             maxSize={user?.isPremium ? 50 * 1024 * 1024 : 10 * 1024 * 1024}
             selectedFiles={selectedFiles}
-            onRemoveFile={(i) => setSelectedFiles([])}
+            onRemoveFile={(i) => {setSelectedFiles([]);setConvertedFile(null);}}
           />
 
           <div className="mt-6">
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor="splitpdf-field-1" className="block text-sm font-medium text-gray-700 mb-2">
               Page Range (e.g., "1-3" or "1,3,5")
             </label>
-            <input
+            <input id="splitpdf-field-1"
               type="text"
               value={pageRange}
-              onChange={(e) => setPageRange(e.target.value)}
+              onChange={(e) => {setPageRange(e.target.value);setConvertedFile(null);}}
               placeholder="1-3"
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
             />
@@ -95,18 +94,32 @@ const SplitPdf = () => {
             )}
           </button>
 
+
+
+          {convertedFile && (
+            <div className="mt-6 p-4 bg-green-50 border border-green-200 rounded-lg flex flex-wrap gap-4 items-center justify-between">
+              <p className="font-medium text-gray-900">{convertedFile.fileName}</p>
+              <DownloadButton url={convertedFile.downloadUrl} fileName={convertedFile.fileName}
+                className="px-6 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 flex items-center"
+              >
+                <FiDownload className="mr-2" />
+                Download
+              </DownloadButton>
+            </div>
+          )}
+        </fieldset>
           {/* Rich SEO Content */}
           <ToolContentSection
             title="Split PDF Online - Extract Pages"
             content={{
               introduction: [
-                "Need to extract specific pages from a large PDF document? Our PDF Splitter gives you complete control. You can separate a single page, a range of pages, or split an entire document into individual PDF files.",
+                "Need to extract specific pages from a large PDF document? Our PDF Splitter gives you complete control. You can extract a single page or combine selected pages into a new PDF.",
                 "This tool is perfect for extracting a single invoice from a monthly statement, removing unwanted cover pages, or breaking down a large ebook into chapters."
               ],
               benefits: [
                 "Extract specific page ranges (e.g., 1-5, 8, 11-13)",
-                "Split every page into a separate file",
-                "Instant preview of pages",
+                "Keep your selected pages together",
+                "Choose individual pages or ranges",
                 "Fast and secure cloud processing",
                 "Zero quality loss",
                 "Free to use without registration"
@@ -114,9 +127,9 @@ const SplitPdf = () => {
               howToSteps: [
                 "Upload the PDF you want to split.",
                 "Enter the page numbers or ranges you want to extract.",
-                "Select 'Split into single files' if desired.",
+                "Check your page range, for example 1-3, 5.",
                 "Click 'Split PDF' to process.",
-                "Download your new, smaller PDF files."
+                "Download the PDF containing your selected pages."
               ],
               faqs: [
                 {
@@ -129,24 +142,11 @@ const SplitPdf = () => {
                 },
                 {
                   question: "Is there a page limit?",
-                  answer: "Free users can split documents up to 50 pages long. Premium users can process much larger documents with hundreds of pages."
+                  answer: "Documents are subject to the upload and page limits. The uploader shows your current size limit."
                 }
               ]
             }}
           />
-
-          {convertedFile && (
-            <div className="mt-6 p-4 bg-green-50 border border-green-200 rounded-lg flex items-center justify-between">
-              <p className="font-medium text-gray-900">{convertedFile.fileName}</p>
-              <DownloadButton url={convertedFile.downloadUrl} fileName={convertedFile.fileName}
-                className="px-6 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 flex items-center"
-              >
-                <FiDownload className="mr-2" />
-                Download
-              </DownloadButton>
-            </div>
-          )}
-        </div>
       </div>
 
       {showAdModal && convertedFile && (

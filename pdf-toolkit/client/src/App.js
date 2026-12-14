@@ -83,8 +83,9 @@ function App() {
 
             <ScrollToTop />
             <div className="flex flex-col min-h-screen">
+              <a href="#main-content" className="skip-link">Skip to content</a>
               <Navbar />
-              <main className="flex-grow">
+              <main id="main-content" tabIndex={-1} className="flex-grow outline-none">
                 <Suspense fallback={<div role="status" className="p-8 text-center">Loading tool...</div>}><Routes>
                   {/* Public Routes */}
                   <Route path="/" element={<Home />} />
@@ -147,9 +148,7 @@ function App() {
                   <Route path="*" element={<NotFound />} />
                 </Routes></Suspense>
               </main>
-              <div className="container mx-auto px-4 py-8">
-                <AdBanner />
-              </div>
+              <AdBanner style={{maxWidth:1200,margin:'0 auto',width:'100%'}} />
               <Footer />
 
               {/* Cookie Consent Banner */}

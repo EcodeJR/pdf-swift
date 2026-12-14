@@ -1,3 +1,4 @@
+import ToolHeader from '../../components/ToolHeader';
 import DownloadButton from '../../components/DownloadButton';
 import React, { useState } from 'react';
 import { toast } from 'react-toastify';
@@ -50,21 +51,19 @@ const UnlockPdf = () => {
     };
 
     return (
-        <div className="min-h-screen bg-gray-50">
+        <div className="tool-workspace min-h-screen bg-gray-50">
             <div className="max-w-4xl mx-auto px-4 py-12">
-                <div className="text-center mb-8">
-                    <h1 className="text-4xl font-bold text-gray-900 mb-4">Unlock PDF</h1>
-                    <p className="text-lg text-gray-600">Remove password security from your PDF</p>
-                </div>
+                <ToolHeader path="/unlock-pdf" />
 
-                <div className="bg-white rounded-lg shadow-lg p-8">
+                <fieldset disabled={loading} aria-busy={loading} aria-label="Document options" className="min-w-0 bg-white rounded-lg shadow-lg p-8">
                     <FileUploader
-                        onFilesSelect={(files) => setSelectedFiles(files)}
+            disabled={loading}
+                        onFilesSelect={(files) => {setSelectedFiles(files);setConvertedFile(null);}}
                         acceptedFiles={{ 'application/pdf': ['.pdf'] }}
                         maxFiles={1}
                         maxSize={user?.isPremium ? 50 * 1024 * 1024 : 10 * 1024 * 1024}
                         selectedFiles={selectedFiles}
-                        onRemoveFile={(i) => setSelectedFiles([])}
+                        onRemoveFile={(i) => {setSelectedFiles([]);setConvertedFile(null);}}
                     />
 
                     {selectedFiles.length > 0 && (
@@ -78,8 +77,10 @@ const UnlockPdf = () => {
                                 </div>
                                 <input
                                     type="password"
+                                    aria-label="Document password"
+                                    autoComplete="off"
                                     value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
+                                    onChange={(e) => {setPassword(e.target.value);setConvertedFile(null);}}
                                     className="pl-10 block w-full border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500 sm:text-sm p-2 border"
                                     placeholder="Password"
                                 />
@@ -118,7 +119,7 @@ const UnlockPdf = () => {
                             </p>
                         </div>
                     )}
-                </div>
+                </fieldset>
 
                 {/* Rich SEO Content */}
                 <ToolContentSection

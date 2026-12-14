@@ -1,6 +1,7 @@
 import React from 'react';
 
 const ProgressBar = ({ progress, fileName, status = 'uploading' }) => {
+  progress=Math.max(0,Math.min(100,Number(progress)||0));
   const getStatusColor = () => {
     switch (status) {
       case 'uploading':
@@ -44,7 +45,7 @@ const ProgressBar = ({ progress, fileName, status = 'uploading' }) => {
       </div>
 
       {/* Progress Bar */}
-      <div className="w-full bg-gray-200 rounded-full h-2.5 mb-2 overflow-hidden">
+      <div role="progressbar" aria-label={`${fileName}: ${getStatusText()}`} aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} className="w-full bg-gray-200 rounded-full h-2.5 mb-2 overflow-hidden">
         <div
           className={`h-2.5 rounded-full transition-all duration-300 ease-out ${getStatusColor()}`}
           style={{ width: `${progress}%` }}

@@ -1,3 +1,4 @@
+import Modal from './Modal';
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import api from '../services/api';
 import {draftKey,loadDraft,saveDraft,deleteDraft} from '../services/editorDrafts';
@@ -138,7 +139,7 @@ export default function FlowPdfEditor({file,onSave,onCancel}) {
     finally{setSaving(false);}
   };
   const active=paragraphs.find(p=>p.id===selected)||paragraphs[0];
-  return <div role="dialog" aria-label="Document Flow editor" aria-modal="true" className="fixed inset-0 z-50 flex flex-col bg-slate-100" onKeyDown={event=>{
+  return <Modal label="Document Flow editor" onClose={onCancel} busy={saving} className="flow-editor flex flex-col bg-slate-100" onKeyDown={event=>{
     if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();save();}
     if((event.ctrlKey||event.metaKey)&&['z','y'].includes(event.key.toLowerCase())){event.preventDefault();undo(event.shiftKey||event.key.toLowerCase()==='y'?1:-1);}
     if((event.ctrlKey||event.metaKey)&&active&&['b','i','u'].includes(event.key.toLowerCase())){
@@ -156,7 +157,7 @@ export default function FlowPdfEditor({file,onSave,onCancel}) {
       <button disabled={saving} onClick={async()=>{clearTimeout(timer.current);timer.current=null;if(latest.current.dirty)await persist().catch(()=>{});onCancel();}} className="border rounded px-3 py-2">Close</button>
     </header>
     <div className="flex-1 min-h-0 flex flex-col md:flex-row">
-      <aside className="bg-white p-4 border-r md:w-64 shrink-0 overflow-auto space-y-3">
+      <aside className="flow-sidebar bg-white p-4 border-r md:w-64 shrink-0 overflow-auto space-y-3">
         <p className="text-sm">Type directly on a page. Body paragraphs continue onto later pages as they grow. Enter starts a paragraph; Shift+Enter inserts a line break.</p>
         <p className="text-xs text-slate-600">Headers, footers and artwork stay fixed. Text flows above or below artwork. Formatting is applied per paragraph using Noto Sans; mixed formatting is simplified.</p>
         {active&&<fieldset disabled={saving} className="space-y-3">
@@ -170,7 +171,7 @@ export default function FlowPdfEditor({file,onSave,onCancel}) {
         <p role="status" className="text-xs">{status}</p>
         {(error||layout.error)&&<p role="alert" className="text-sm text-red-700">{error||layout.error}</p>}
       </aside>
-      <main className="flex-1 overflow-auto p-6" aria-label="Document pages">
+      <main className="flow-pages flex-1 min-h-0 min-w-0 overflow-auto p-6" aria-label="Document pages">
         {layout.pages.map(page=><section key={page.pageNumber} data-flow-page={page.pageNumber} aria-label={`Page ${page.pageNumber}`} style={{width:page.pageWidth,height:page.pageHeight,position:'relative',backgroundColor:'white',backgroundImage:page.backgroundDataUrl?`url(${page.backgroundDataUrl})`:undefined,backgroundSize:'100% 100%',margin:'0 auto 24px',boxShadow:'0 2px 10px #0002'}}>
           {page.fragments.map(fragment=>{
             const paragraph=paragraphs.find(p=>p.id===fragment.paragraphId);const id=`${paragraph.id}:${fragment.start}`;
@@ -181,5 +182,5 @@ export default function FlowPdfEditor({file,onSave,onCancel}) {
         </section>)}
       </main>
     </div>
-  </div>;
+  </Modal>;
 }

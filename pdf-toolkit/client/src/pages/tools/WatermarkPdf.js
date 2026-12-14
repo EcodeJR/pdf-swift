@@ -1,3 +1,4 @@
+import ToolHeader from '../../components/ToolHeader';
 import DownloadButton from '../../components/DownloadButton';
 import React, { useState } from 'react';
 import { toast } from 'react-toastify';
@@ -75,69 +76,29 @@ const WatermarkPdf = () => {
     };
 
     return (
-        <div className="min-h-screen bg-gray-50">
+        <div className="tool-workspace min-h-screen bg-gray-50">
             <div className="max-w-4xl mx-auto px-4 py-12">
-                <div className="text-center mb-8">
-                    <h1 className="text-4xl font-bold text-gray-900 mb-4">Watermark PDF</h1>
-                    <p className="text-lg text-gray-600">Add text or image stamps to your documents</p>
-                </div>
+                <ToolHeader path="/watermark-pdf" />
 
-                <div className="bg-white rounded-lg shadow-lg p-8">
+                <fieldset disabled={loading} aria-busy={loading} aria-label="Document options" className="min-w-0 bg-white rounded-lg shadow-lg p-8">
                     <FileUploader
-                        onFilesSelect={(files) => setSelectedFiles(files)}
+            disabled={loading}
+                        onFilesSelect={(files) => {setSelectedFiles(files);setConvertedFile(null);}}
                         acceptedFiles={{ 'application/pdf': ['.pdf'] }}
                         maxFiles={1}
                         maxSize={user?.isPremium ? 50 * 1024 * 1024 : 10 * 1024 * 1024}
                         selectedFiles={selectedFiles}
-                        onRemoveFile={(i) => setSelectedFiles([])}
+                        onRemoveFile={(i) => {setSelectedFiles([]);setConvertedFile(null);}}
                     />
 
-                    {/* Rich SEO Content */}
-                    <ToolContentSection
-                        title="Add Watermark to PDF Online"
-                        content={{
-                            introduction: [
-                                "Protect your specialized content and intellectual property. Our Watermark PDF tool allows you to stamp your documents with custom text or images to prevent unauthorized use.",
-                                "Perfect for marking drafts as 'Confidential', adding your company logo to reports, or ensuring your creative portfolio is attributed to you. You have full control over opacity, position, and rotation."
-                            ],
-                            benefits: [
-                                "Add text or image watermarks",
-                                "Customize font, color, and size",
-                                "Control transparency (opacity)",
-                                "Apply to all pages or specific ranges",
-                                "Batch process multiple files (Premium)",
-                                "Instant changes with live preview"
-                            ],
-                            howToSteps: [
-                                "Upload your PDF file.",
-                                "Type your text or upload a logo image.",
-                                "Adjust the position, transparency, and rotation.",
-                                "Click 'Apply Watermark'.",
-                                "Download your protected document."
-                            ],
-                            faqs: [
-                                {
-                                    question: "Can I add a logo image?",
-                                    answer: "Yes! You can upload a PNG or JPG file (like a company logo) and place it anywhere on the page."
-                                },
-                                {
-                                    question: "Will the watermark be removable?",
-                                    answer: "We 'flatten' the watermark into the document layers, making it very difficult for average users to remove without specialized software."
-                                },
-                                {
-                                    question: "Can I watermark multiple files at once?",
-                                    answer: "Batch watermarking is a feature available to our Premium subscribers, allowing you to stamp hundreds of files in seconds."
-                                }
-                            ]
-                        }}
-                    />
 
                     {selectedFiles.length > 0 && (
                         <div className="mt-8 space-y-6">
                             {/* Type Toggle */}
                             <div className="flex justify-center space-x-4">
                                 <button
-                                    onClick={() => setWatermarkType('text')}
+                                    aria-pressed={watermarkType==='text'} disabled={loading}
+                                    onClick={() => {setWatermarkType('text');setConvertedFile(null);}}
                                     className={`px-6 py-2 rounded-lg font-medium flex items-center ${watermarkType === 'text'
                                         ? 'bg-primary-600 text-white'
                                         : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
@@ -146,7 +107,8 @@ const WatermarkPdf = () => {
                                     <FiType className="mr-2" /> Text
                                 </button>
                                 <button
-                                    onClick={() => setWatermarkType('image')}
+                                    aria-pressed={watermarkType==='image'} disabled={loading}
+                                    onClick={() => {setWatermarkType('image');setConvertedFile(null);}}
                                     className={`px-6 py-2 rounded-lg font-medium flex items-center ${watermarkType === 'image'
                                         ? 'bg-primary-600 text-white'
                                         : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
@@ -161,33 +123,33 @@ const WatermarkPdf = () => {
                                 {watermarkType === 'text' ? (
                                     <div className="space-y-4">
                                         <div>
-                                            <label className="block text-sm font-medium text-gray-700 mb-1">Text</label>
-                                            <input
+                                            <label htmlFor="watermarkpdf-field-1" className="block text-sm font-medium text-gray-700 mb-1">Text</label>
+                                            <input id="watermarkpdf-field-1"
                                                 type="text"
                                                 value={text}
-                                                onChange={(e) => setText(e.target.value)}
+                                                onChange={(e) => {setText(e.target.value);setConvertedFile(null);}}
                                                 className="w-full border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500 p-2 border"
                                                 placeholder="Enter watermark text"
                                             />
                                         </div>
                                         <div className="grid grid-cols-2 gap-4">
                                             <div>
-                                                <label className="block text-sm font-medium text-gray-700 mb-1">Color</label>
-                                                <input
+                                                <label htmlFor="watermarkpdf-field-2" className="block text-sm font-medium text-gray-700 mb-1">Color</label>
+                                                <input id="watermarkpdf-field-2"
                                                     type="color"
                                                     value={color}
-                                                    onChange={(e) => setColor(e.target.value)}
+                                                    onChange={(e) => {setColor(e.target.value);setConvertedFile(null);}}
                                                     className="w-full h-10 rounded-md cursor-pointer"
                                                 />
                                             </div>
                                             <div>
-                                                <label className="block text-sm font-medium text-gray-700 mb-1">Size ({size}px)</label>
-                                                <input
+                                                <label htmlFor="watermarkpdf-field-3" className="block text-sm font-medium text-gray-700 mb-1">Size ({size}px)</label>
+                                                <input id="watermarkpdf-field-3"
                                                     type="range"
                                                     min="10"
                                                     max="200"
                                                     value={size}
-                                                    onChange={(e) => setSize(e.target.value)}
+                                                    onChange={(e) => {setSize(e.target.value);setConvertedFile(null);}}
                                                     className="w-full"
                                                 />
                                             </div>
@@ -196,23 +158,23 @@ const WatermarkPdf = () => {
                                 ) : (
                                     <div className="space-y-4">
                                         <div>
-                                            <label className="block text-sm font-medium text-gray-700 mb-1">Upload Image</label>
-                                            <input
+                                            <label htmlFor="watermarkpdf-field-4" className="block text-sm font-medium text-gray-700 mb-1">Upload Image</label>
+                                            <input id="watermarkpdf-field-4"
                                                 type="file"
                                                 accept="image/png, image/jpeg"
-                                                onChange={(e) => setWatermarkImage(e.target.files[0])}
+                                                onChange={(e) => {setWatermarkImage(e.target.files[0]);setConvertedFile(null);}}
                                                 className="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-primary-50 file:text-primary-700 hover:file:bg-primary-100"
                                             />
                                         </div>
                                         <div>
-                                            <label className="block text-sm font-medium text-gray-700 mb-1">Scale ({imageScale}x)</label>
-                                            <input
+                                            <label htmlFor="watermarkpdf-field-5" className="block text-sm font-medium text-gray-700 mb-1">Scale ({imageScale}x)</label>
+                                            <input id="watermarkpdf-field-5"
                                                 type="range"
                                                 min="0.1"
                                                 max="2"
                                                 step="0.1"
                                                 value={imageScale}
-                                                onChange={(e) => setImageScale(e.target.value)}
+                                                onChange={(e) => {setImageScale(e.target.value);setConvertedFile(null);}}
                                                 className="w-full"
                                             />
                                         </div>
@@ -222,34 +184,34 @@ const WatermarkPdf = () => {
                                 {/* Common Controls */}
                                 <div className="grid grid-cols-2 gap-4 mt-4 pt-4 border-t border-gray-200">
                                     <div>
-                                        <label className="block text-sm font-medium text-gray-700 mb-1">Opacity ({opacity})</label>
-                                        <input
+                                        <label htmlFor="watermarkpdf-field-6" className="block text-sm font-medium text-gray-700 mb-1">Opacity ({opacity})</label>
+                                        <input id="watermarkpdf-field-6"
                                             type="range"
                                             min="0.1"
                                             max="1"
                                             step="0.1"
                                             value={opacity}
-                                            onChange={(e) => setOpacity(e.target.value)}
+                                            onChange={(e) => {setOpacity(e.target.value);setConvertedFile(null);}}
                                             className="w-full"
                                         />
                                     </div>
                                     <div>
-                                        <label className="block text-sm font-medium text-gray-700 mb-1">Rotation ({rotation}°)</label>
-                                        <input
+                                        <label htmlFor="watermarkpdf-field-7" className="block text-sm font-medium text-gray-700 mb-1">Rotation ({rotation}°)</label>
+                                        <input id="watermarkpdf-field-7"
                                             type="range"
                                             min="0"
                                             max="360"
                                             value={rotation}
-                                            onChange={(e) => setRotation(e.target.value)}
+                                            onChange={(e) => {setRotation(e.target.value);setConvertedFile(null);}}
                                             className="w-full"
                                         />
                                     </div>
                                 </div>
                                 <div className="mt-4 pt-4 border-t border-gray-200">
-                                    <label className="block text-sm font-medium text-gray-700 mb-1">Position</label>
-                                    <select
+                                    <label htmlFor="watermarkpdf-field-8" className="block text-sm font-medium text-gray-700 mb-1">Position</label>
+                                    <select id="watermarkpdf-field-8"
                                         value={position}
-                                        onChange={(e) => setPosition(e.target.value)}
+                                        onChange={(e) => {setPosition(e.target.value);setConvertedFile(null);}}
                                         className="w-full border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500 p-2 border"
                                     >
                                         <option value="center">Center</option>
@@ -298,7 +260,47 @@ const WatermarkPdf = () => {
                             </p>
                         </div>
                     )}
-                </div>
+                </fieldset>
+                    {/* Rich SEO Content */}
+                    <ToolContentSection
+                        title="Add Watermark to PDF Online"
+                        content={{
+                            introduction: [
+                                "Protect your specialized content and intellectual property. Our Watermark PDF tool allows you to stamp your documents with custom text or images to prevent unauthorized use.",
+                                "Perfect for marking drafts as 'Confidential', adding your company logo to reports, or ensuring your creative portfolio is attributed to you. You have full control over opacity, position, and rotation."
+                            ],
+                            benefits: [
+                                "Add a text or image watermark",
+                                "Customize font, color, and size",
+                                "Control transparency (opacity)",
+                                "Apply to all pages",
+                                "Process one PDF at a time",
+                                "Download the finished PDF"
+                            ],
+                            howToSteps: [
+                                "Upload your PDF file.",
+                                "Type your text or upload a logo image.",
+                                "Adjust the position, transparency, and rotation.",
+                                "Click 'Apply Watermark'.",
+                                "Download your protected document."
+                            ],
+                            faqs: [
+                                {
+                                    question: "Can I add a logo image?",
+                                    answer: "Yes! You can upload a PNG or JPG file (like a company logo) and place it anywhere on the page."
+                                },
+                                {
+                                    question: "Will the watermark be removable?",
+                                    answer: "We 'flatten' the watermark into the document layers, making it very difficult for average users to remove without specialized software."
+                                },
+                                {
+                                    question: "Can I watermark multiple files at once?",
+                                    answer: "The tool processes one PDF at a time. Download the result, then choose your next document."
+                                }
+                            ]
+                        }}
+                    />
+
             </div>
 
             {showAdModal && convertedFile && (

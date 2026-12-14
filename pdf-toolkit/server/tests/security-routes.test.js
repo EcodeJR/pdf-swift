@@ -56,3 +56,25 @@ test('payment replay preserves paid-through date and other users cannot claim it
   assert.equal(verified.txRef,null);
   await assert.rejects(p.activatePremium(user,verified),/does not belong/);
 });
+
+test('file listings expose every generated page with its correct private download URL', async () => {
+  let filesHandler;
+  const router = { use(){}, get(route,...handlers){if(route==='/files')filesHandler=handlers.at(-1);}, put(){}, delete(){}, post(){} };
+  const future = new Date(Date.now()+3600000);
+  const records = [
+    {userId:'owner',outputFileName:'page-1.jpg',storageType:'temporary',expiresAt:future,artifacts:[{filename:'page-1.jpg'},{filename:'page-2.jpg'}]},
+    {userId:'owner',outputFileName:'cloud-1.jpg',storageType:'cloud',expiresAt:future,artifacts:[{filename:'cloud-1.jpg',gridFsFileId:'cloud-one'},{filename:'cloud-2.jpg',gridFsFileId:'cloud-two'}]},
+    {userId:'owner',outputFileName:'expired.jpg',expiresAt:new Date(0),artifacts:[]},
+  ];
+  load('../routes/user.js', {
+    express:{Router:()=>router}, '../middleware/auth':{protect(){}}, '../models/User':{},
+    '../models/Conversion':{find(query){assert.equal(query.userId,'owner');return {sort:async()=>records.map(record=>({toObject:()=>structuredClone(record)}))};}},
+    '../controllers/statsController':()=>{},
+    '../utils/storageService':require('../utils/storageService'),
+  });
+  const res=response();await filesHandler({user:{_id:'owner'}},res);
+  assert.equal(res.statusCode,200);assert.equal(res.body.files.length,2);
+  assert.equal(res.body.files[0].artifacts[1].downloadUrl,'/api/convert/download/page-2.jpg');
+  assert.equal(res.body.files[1].artifacts[1].downloadUrl,'/api/convert/download/cloud/cloud-two');
+  assert.equal(res.body.files[1].downloadUrl,res.body.files[1].artifacts[0].downloadUrl);
+});

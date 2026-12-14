@@ -1,4 +1,5 @@
 import {pdfWorkerUrl,pdfOptions} from '../lib/pdfConfig';
+import Modal from './Modal';
 import React, { useEffect, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import {
@@ -1062,7 +1063,10 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
       setSelectedType(null);
     });
     canvas.on('object:modified', handleCanvasMutation);
-    canvas.on('object:added', handleCanvasMutation);
+    canvas.on('object:added', event => {
+      if (TEXT_TYPES.has(event.target?.type)) event.target.hiddenTextareaContainer = canvasRef.current?.closest('dialog');
+      handleCanvasMutation(event);
+    });
     canvas.on('object:removed', handleCanvasMutation);
     canvas.on('text:changed', handleCanvasMutation);
     canvas.on('text:editing:entered', ({target}) => {
@@ -1493,7 +1497,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
   const canLayer = Boolean(activeObject && activeObject.type !== 'activeSelection');
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm p-2 sm:p-4">
+    <Modal label="PDF Editor" onClose={onCancel} busy={saving} className="canvas-editor bg-slate-950/80 backdrop-blur-sm p-2 sm:p-4">
       <div className="mx-auto flex h-full w-full max-w-[1600px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         <div className="flex flex-col gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
@@ -1503,23 +1507,23 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
               </div>
               <div>
                 <h3 className="text-lg font-semibold text-slate-900">PDF Editor</h3>
-                <p className="text-sm text-slate-600">Double-click text to edit. Ctrl/Cmd+S saves your work.</p>
+                <p className="text-sm text-slate-600">Double-click text to edit.<span className="hidden sm:inline"> Ctrl/Cmd+S saves your work.</span></p>
               </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button onClick={handleUndo} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
-              <FiRotateCcw /> Undo
+          <div className="editor-header-actions flex flex-wrap items-center gap-2">
+            <button aria-label="Undo" onClick={handleUndo} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
+              <FiRotateCcw /><span className="hidden sm:inline">Undo</span>
             </button>
-            <button onClick={handleRedo} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
-              <FiRotateCw /> Redo
+            <button aria-label="Redo" onClick={handleRedo} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
+              <FiRotateCw /><span className="hidden sm:inline">Redo</span>
             </button>
             <button onClick={handleSave} disabled={saving || loading} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
               <FiSave /> {saving ? 'Saving...' : 'Save & Download'}
             </button>
-            <button onClick={onCancel} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">
-              <FiX /> Close
+            <button aria-label="Close" onClick={onCancel} disabled={saving} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">
+              <FiX /><span className="hidden sm:inline">Close</span>
             </button>
           </div>
         </div>
@@ -1599,7 +1603,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
               </div>
             )}
 
-            <div>
+            <div className="editor-page-navigation">
               <h4 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Page</h4>
               <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-3">
                 <button onClick={() => handlePageChange(currentPage - 1)} disabled={currentPage <= 1 || loading || saving} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40">
@@ -1704,7 +1708,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
                       }}
                       className={`flex-1 rounded-lg border px-3 py-2 text-sm ${textStyle.textAlign === 'left' ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-700'}`}
                     >
-                      <FiAlignLeft />
+                      <FiAlignLeft /><span className="sr-only">Align left</span>
                     </button>
                     <button
                       onClick={() => {
@@ -1713,7 +1717,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
                       }}
                       className={`flex-1 rounded-lg border px-3 py-2 text-sm ${textStyle.textAlign === 'center' ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-700'}`}
                     >
-                      <FiAlignCenter />
+                      <FiAlignCenter /><span className="sr-only">Align center</span>
                     </button>
                     <button
                       onClick={() => {
@@ -1722,7 +1726,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
                       }}
                       className={`flex-1 rounded-lg border px-3 py-2 text-sm ${textStyle.textAlign === 'right' ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-700'}`}
                     >
-                      <FiAlignRight />
+                      <FiAlignRight /><span className="sr-only">Align right</span>
                     </button>
                   </div>
                 </div>
@@ -1780,7 +1784,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
         className="hidden"
         onChange={handleImageUpload}
       />
-    </div>
+    </Modal>
   );
 };
 

@@ -1,3 +1,4 @@
+import ToolHeader from '../../components/ToolHeader';
 import DownloadButton from '../../components/DownloadButton';
 import React, { useState } from 'react';
 import { toast } from 'react-toastify';
@@ -43,23 +44,24 @@ const JpgToPdf = () => {
   };
 
   return (
-    <div className="relative min-h-screen bg-gray-50">
+    <div className="tool-workspace relative min-h-screen bg-gray-50">
       <div className="max-w-4xl mx-auto px-4 py-12">
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-gray-900 mb-4">JPG to PDF Converter</h1>
-          <p className="text-lg text-gray-600">Convert images (JPG, PNG) to PDF format</p>
-        </div>
+        <ToolHeader path="/jpg-to-pdf" />
 
-        <div className="bg-white rounded-lg shadow-lg p-8">
+        <fieldset disabled={loading} aria-busy={loading} aria-label="Document options" className="min-w-0 bg-white rounded-lg shadow-lg p-8">
           <FileUploader
-            onFilesSelect={(files) => setSelectedFiles(files)}
-            acceptedFiles={{ 'image/*': ['.jpg', '.jpeg', '.png'] }}
+            disabled={loading}
+            appendFiles
+            onReorderFile={(from,to)=>{const next=[...selectedFiles];const [file]=next.splice(from,1);next.splice(to,0,file);setSelectedFiles(next);setConvertedFile(null);}}
+            onFilesSelect={(files) => {setSelectedFiles(files);setConvertedFile(null);}}
+            acceptedFiles={{ 'image/jpeg': ['.jpg', '.jpeg'], 'image/png': ['.png'] }}
             maxFiles={user?.isPremium ? 20 : 10}
             maxSize={user?.isPremium ? 50 * 1024 * 1024 : 10 * 1024 * 1024}
             selectedFiles={selectedFiles}
-            onRemoveFile={(i) => setSelectedFiles(selectedFiles.filter((_, idx) => idx !== i))}
+            onRemoveFile={(i) => {setSelectedFiles(selectedFiles.filter((_, idx) => idx !== i));setConvertedFile(null);}}
           />
 
+          {selectedFiles.length>1&&<p className="text-xs text-gray-500 mt-4">Files are processed in the order shown. Use the arrows to rearrange them.</p>}
           <button
             onClick={handleConvert}
             disabled={loading || selectedFiles.length === 0}
@@ -76,7 +78,7 @@ const JpgToPdf = () => {
           </button>
 
           {convertedFile && (
-            <div className="mt-6 p-4 bg-green-50 border border-green-200 rounded-lg flex items-center justify-between">
+            <div className="mt-6 p-4 bg-green-50 border border-green-200 rounded-lg flex flex-wrap gap-4 items-center justify-between">
               <p className="font-medium text-gray-900">{convertedFile.fileName}</p>
               <DownloadButton url={convertedFile.downloadUrl} fileName={convertedFile.fileName}
                 className="px-6 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 flex items-center"
@@ -86,7 +88,7 @@ const JpgToPdf = () => {
               </DownloadButton>
             </div>
           )}
-        </div>
+        </fieldset>
 
         {/* Rich SEO Content */}
         <ToolContentSection
@@ -99,15 +101,15 @@ const JpgToPdf = () => {
             benefits: [
               "Combines multiple images into one PDF",
               "Supports JPG, PNG, and JPEG formats",
-              "Auto-rotates and centers images",
+              "Fits images onto PDF pages",
               "Adjusts page size automatically",
-              "Drag-and-drop ordering of pages",
+              "Reorder images with the arrow controls",
               "Instant download, no watermarks"
             ],
             howToSteps: [
               "Upload your image files (JPG/PNG).",
-              "Drag and drop to rearrange the order.",
-              "Select 'Cloud' or 'Temporary' storage.",
+              "Use the arrows to rearrange the image order.",
+              "Check the image order before converting.",
               "Click 'Convert to PDF'.",
               "Download your single, combined PDF document."
             ],

@@ -17,31 +17,34 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
-  // Load user on mount if token exists
   useEffect(() => {
+    let active = true;
     const loadUser = async () => {
       if (token) {
+        setLoading(true);
         try {
           const data = await authAPI.getProfile();
+          if (!active) return;
           setUser(data.user);
           setIsAuthenticated(true);
-        } catch (error) {
-          console.error('Error loading user:', error);
+        } catch {
+          if (!active) return;
           localStorage.removeItem('token');
           setToken(null);
+          setUser(null);
           setIsAuthenticated(false);
         }
       }
-      setLoading(false);
+      if (active) setLoading(false);
     };
-
     loadUser();
+    return () => { active = false; };
   }, [token]);
 
   useEffect(()=>{const invalidate=()=>{setToken(null);setUser(null);setIsAuthenticated(false);};window.addEventListener('authinvalid',invalidate);return()=>window.removeEventListener('authinvalid',invalidate);},[]);
 
-  const register = async (email, password) => {
-    const data = await authAPI.register(email, password);
+  const register = async (email, password, name) => {
+    const data = await authAPI.register(email, password, name);
     localStorage.setItem('token', data.token);
     setToken(data.token);
     setUser(data.user);
@@ -65,16 +68,18 @@ export const AuthProvider = ({ children }) => {
     setIsAuthenticated(false);
   };
 
-  const refreshUser = async () => {
+  const refreshUser = React.useCallback(async () => {
     if (token) {
       try {
         const data = await authAPI.getProfile();
+        if(localStorage.getItem('token')!==token)return;
         setUser(data.user);
+        return data.user;
       } catch (error) {
         console.error('Error refreshing user:', error);
       }
     }
-  };
+  }, [token]);
 
   const value = {
     user,

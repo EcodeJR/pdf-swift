@@ -7,10 +7,13 @@ import { GridPattern } from '../components/GridPattern';
 const ForgotPassword = () => {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
+  const [formError,setFormError] = useState('');
   const [emailSent, setEmailSent] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if(loading)return;
+    setFormError('');
 
     if (!email) {
       toast.error('Please enter your email address');
@@ -23,7 +26,7 @@ const ForgotPassword = () => {
       setEmailSent(true);
       toast.success('Password reset email sent! Check your inbox.');
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Failed to send reset email');
+      setFormError(error.response?.data?.message || 'Failed to send reset email');
     } finally {
       setLoading(false);
     }
@@ -81,6 +84,7 @@ const ForgotPassword = () => {
           </p>
         </div>
         <form className="mt-6 space-y-6" onSubmit={handleSubmit}>
+              {formError&&<p role="alert" className="upload-error">{formError}</p>}
           <div>
             <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
               Email address

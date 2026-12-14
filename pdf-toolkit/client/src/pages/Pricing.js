@@ -51,10 +51,10 @@ const Pricing = () => {
     premium: [
       { text: 'Unlimited conversions', included: true },
       { text: 'All conversion tools', included: true },
-      { text: '50MB file size limit', included: true },
+      { text: `${capabilities.premium.maxFileBytes/1048576}MB combined upload limit`, included: true },
       { text: 'No ads, ad-free experience', included: true },
       { text: `Cloud storage (${capabilities.premium.retentionDays} days)`, included: true },
-      { text: 'Combine up to 20 PDFs or images', included: true },
+      { text: `Combine up to ${capabilities.premium.maxFiles} PDFs or images`, included: true },
       { text: 'Priority in background processing', included: true },
       { text: 'Email support (24hr response)', included: true },
     ],
@@ -80,7 +80,7 @@ const Pricing = () => {
   ];
 
   return (
-    <div className="relative min-h-screen bg-[var(--background)] py-12 z-10">
+    <div className="info-page relative min-h-screen bg-[var(--background)] py-12 z-10">
       <GridPattern
         className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)] opacity-20"
         width={60}

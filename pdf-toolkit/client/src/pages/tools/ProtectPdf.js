@@ -1,3 +1,4 @@
+import ToolHeader from '../../components/ToolHeader';
 import DownloadButton from '../../components/DownloadButton';
 import React, { useState } from 'react';
 import { toast } from 'react-toastify';
@@ -62,21 +63,19 @@ const ProtectPdf = () => {
     };
 
     return (
-        <div className="min-h-screen bg-gray-50">
+        <div className="tool-workspace min-h-screen bg-gray-50">
             <div className="max-w-4xl mx-auto px-4 py-12">
-                <div className="text-center mb-8">
-                    <h1 className="text-4xl font-bold text-gray-900 mb-4">Protect PDF</h1>
-                    <p className="text-lg text-gray-600">Encrypt your PDF with a password</p>
-                </div>
+                <ToolHeader path="/protect-pdf" />
 
-                <div className="bg-white rounded-lg shadow-lg p-8">
+                <fieldset disabled={loading} aria-busy={loading} aria-label="Document options" className="min-w-0 bg-white rounded-lg shadow-lg p-8">
                     <FileUploader
-                        onFilesSelect={(files) => setSelectedFiles(files)}
+            disabled={loading}
+                        onFilesSelect={(files) => {setSelectedFiles(files);setConvertedFile(null);}}
                         acceptedFiles={{ 'application/pdf': ['.pdf'] }}
                         maxFiles={1}
                         maxSize={user?.isPremium ? 50 * 1024 * 1024 : 10 * 1024 * 1024}
                         selectedFiles={selectedFiles}
-                        onRemoveFile={(i) => setSelectedFiles([])}
+                        onRemoveFile={(i) => {setSelectedFiles([]);setConvertedFile(null);}}
                     />
 
                     {selectedFiles.length > 0 && (<>
@@ -91,8 +90,10 @@ const ProtectPdf = () => {
                                     </div>
                                     <input
                                         type="password"
+                                        aria-label="Set Password"
+                                        autoComplete="new-password"
                                         value={password}
-                                        onChange={(e) => setPassword(e.target.value)}
+                                        onChange={(e) => {setPassword(e.target.value);setConvertedFile(null);}}
                                         className="pl-10 block w-full border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500 sm:text-sm p-2 border"
                                         placeholder="Enter password"
                                     />
@@ -109,8 +110,10 @@ const ProtectPdf = () => {
                                     </div>
                                     <input
                                         type="password"
+                                        aria-label="Confirm Password"
+                                        autoComplete="new-password"
                                         value={confirmPassword}
-                                        onChange={(e) => setConfirmPassword(e.target.value)}
+                                        onChange={(e) => {setConfirmPassword(e.target.value);setConvertedFile(null);}}
                                         className="pl-10 block w-full border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500 sm:text-sm p-2 border"
                                         placeholder="Confirm password"
                                     />
@@ -125,7 +128,7 @@ const ProtectPdf = () => {
                                     <input
                                         type="checkbox"
                                         checked={permissions.print}
-                                        onChange={(e) => setPermissions({ ...permissions, print: e.target.checked })}
+                                        onChange={(e) => {setPermissions({ ...permissions, print: e.target.checked });setConvertedFile(null);}}
                                         className="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-300 rounded"
                                     />
                                     <span className="ml-2 text-sm text-gray-700">Allow Printing</span>
@@ -134,7 +137,7 @@ const ProtectPdf = () => {
                                     <input
                                         type="checkbox"
                                         checked={permissions.copy}
-                                        onChange={(e) => setPermissions({ ...permissions, copy: e.target.checked })}
+                                        onChange={(e) => {setPermissions({ ...permissions, copy: e.target.checked });setConvertedFile(null);}}
                                         className="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-300 rounded"
                                     />
                                     <span className="ml-2 text-sm text-gray-700">Allow Copying Content</span>
@@ -143,7 +146,7 @@ const ProtectPdf = () => {
                                     <input
                                         type="checkbox"
                                         checked={permissions.modify}
-                                        onChange={(e) => setPermissions({ ...permissions, modify: e.target.checked })}
+                                        onChange={(e) => {setPermissions({ ...permissions, modify: e.target.checked });setConvertedFile(null);}}
                                         className="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-300 rounded"
                                     />
                                     <span className="ml-2 text-sm text-gray-700">Allow Modifications</span>
@@ -183,29 +186,29 @@ const ProtectPdf = () => {
                             </p>
                         </div>
                     )}
-                </div>
+                </fieldset>
 
                 {/* Rich SEO Content */}
                 <ToolContentSection
                     title="Password Protect PDF - Encrypt Online"
                     content={{
                         introduction: [
-                            "Secure your sensitive documents with military-grade encryption. Our Protect PDF tool allows you to add a strong password to your file, preventing unauthorized access.",
+                            "Add password protection to your document. Our Protect PDF tool allows you to add a strong password to your file, preventing unauthorized access.",
                             "Whether sending financial statements, legal contracts, or personal records, ensuring only the intended recipient can open the file is crucial for data privacy and compliance."
                         ],
                         benefits: [
-                            "Strong AES-128/256 bit encryption",
+                            "Password protection for your PDF",
                             "Password required to open file",
                             "Prevents printing or copying (optional)",
-                            "Fast and secure client-side processing",
+                            "Server-side PDF processing",
                             "Works on all devices",
-                            "No traces left on servers"
+                            "Temporary outputs expire after one hour"
                         ],
                         howToSteps: [
                             "Upload the PDF you want to protect.",
                             "Enter a strong password.",
                             "Confirm the password.",
-                            "Click 'Encrypt PDF'.",
+                            "Click 'Protect PDF'.",
                             "Download your secure, password-locked file."
                         ],
                         faqs: [
@@ -219,7 +222,7 @@ const ProtectPdf = () => {
                             },
                             {
                                 question: "Can I restrict printing?",
-                                answer: "Currently, we set a master password that locks the file from opening. Granular permissions (like disabling printing) are a feature coming soon."
+                                answer: "Yes. Use the printing, copying and modification permissions before protecting the PDF. Whether a restriction is enforced depends on the PDF reader."
                             }
                         ]
                     }}

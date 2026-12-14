@@ -1,5 +1,6 @@
+import ToolHeader from '../../components/ToolHeader';
 import React, { useState, useEffect } from 'react';
-import { useDropzone } from 'react-dropzone';
+import FileUploader from '../../components/FileUploader';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../context/AuthContext';
 import PdfEditorCanvas from '../../components/PdfEditorCanvas';
@@ -7,16 +8,14 @@ import FlowPdfEditor from '../../components/FlowPdfEditor';
 import VideoAdModal from '../../components/VideoAdModal';
 import api from '../../services/api';
 import { logEvent } from '../../services/analytics';
-import { FiUpload, FiEdit3, FiCheckCircle } from 'react-icons/fi';
+import { FiCheckCircle } from 'react-icons/fi';
 import {latestDraft,deleteDraft} from '../../services/editorDrafts';
 import {fetchDownload,downloadFile} from '../../services/downloads';
-import {useCapabilities} from '../../context/CapabilitiesContext';
 import PdfPreview from '../../components/PdfPreview';
 import ToolContentSection from '../../components/ToolContentSection';
 
 const EditPdf = () => {
   const { user } = useAuth();
-  const capabilities=useCapabilities();
   const [recoverable,setRecoverable]=useState(null);
   const [preview,setPreview]=useState(null);
   const [storageType,setStorageType]=useState('temporary');
@@ -27,21 +26,6 @@ const EditPdf = () => {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [showAdModal, setShowAdModal] = useState(false);
-
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    accept: {
-      'application/pdf': ['.pdf']
-    },
-    maxFiles: 1,
-    maxSize:(user?.isPremium?capabilities.premium:capabilities.free).maxFileBytes,
-    onDropRejected:()=>toast.error('Please choose a PDF within your upload limit'),
-    onDrop: (acceptedFiles) => {
-      if (acceptedFiles.length > 0) {
-        setSelectedFile(acceptedFiles[0]);
-        setResult(null);
-      }
-    }
-  });
 
   const handleStartEditing = () => {
     if (!selectedFile) {
@@ -101,103 +85,52 @@ const EditPdf = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 py-6 sm:py-12 px-4 sm:px-6 lg:px-8">
+    <div className="tool-workspace min-h-screen bg-gray-50 py-6 sm:py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto">
-        {/* Header */}
-        <div className="text-center mb-6 sm:mb-8">
-          <div className="flex items-center justify-center mb-4">
-            <FiEdit3 className="text-4xl sm:text-5xl text-blue-600" />
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-2">Edit PDF</h1>
-          <p className="text-base sm:text-lg text-gray-600">
-            Edit text, add images and shapes, and preview your exported PDF
-          </p>
-        </div>
+        <ToolHeader path="/edit-pdf" />
 
         {/* Main Content */}
-        <div className="bg-white rounded-lg shadow-lg p-4 sm:p-8">
+        <fieldset disabled={loading} aria-busy={loading} aria-label="Document options" className="min-w-0 bg-white rounded-lg shadow-lg p-4 sm:p-8">
           {!result ? (
             <>
-              {recoverable && <div className="mb-6 rounded-lg bg-blue-50 p-4"><p>A saved editing draft is available on this device.</p><div className="mt-2 flex gap-3"><button className="btn-primary" onClick={()=>{setSelectedFile(recoverable.file);setEditorMode(recoverable.mode==='flow'?'flow':'page');setShowEditor(true);setRecoverable(null);}}>Resume {recoverable.file.name}</button><button onClick={async()=>{await deleteDraft(recoverable.key);setRecoverable(null);}}>Discard draft</button></div></div>}
-              {/* File Upload */}
-              <div
-                {...getRootProps()}
-                className={`border-2 border-dashed rounded-lg p-6 sm:p-12 text-center cursor-pointer transition-colors ${isDragActive
-                  ? 'border-blue-500 bg-blue-50'
-                  : 'border-gray-300 hover:border-blue-400'
-                  }`}
-              >
-                <input {...getInputProps()} />
-                <FiUpload className="mx-auto text-4xl sm:text-5xl text-gray-400 mb-4" />
-                {isDragActive ? (
-                  <p className="text-lg text-blue-600">Drop your PDF here...</p>
-                ) : (
-                  <>
-                    <p className="text-lg text-gray-700 mb-2">
-                      Drag & drop your PDF here, or click to select
-                    </p>
-                    <p className="text-sm text-gray-500">
-                      Only PDF files are supported
-                    </p>
-                  </>
-                )}
-              </div>
-
-              {/* Selected File Info */}
-              {selectedFile && (
-                <div className="mt-6 p-4 bg-blue-50 rounded-lg">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-medium text-gray-900">{selectedFile.name}</p>
-                      <p className="text-sm text-gray-600">
-                        {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
-                      </p>
-                    </div>
-                    <button
-                      onClick={handleReset}
-                      className="text-red-600 hover:text-red-700 text-sm"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              )}
+              {recoverable && <div className="mb-6 rounded-lg bg-primary-50 p-4"><p>A saved editing draft is available on this device.</p><div className="mt-2 flex flex-wrap gap-3"><button className="btn-primary" onClick={()=>{setSelectedFile(recoverable.file);setEditorMode(recoverable.mode==='flow'?'flow':'page');setShowEditor(true);setRecoverable(null);}}>Resume {recoverable.file.name}</button><button onClick={async()=>{await deleteDraft(recoverable.key);setRecoverable(null);}}>Discard draft</button></div></div>}
+              <FileUploader acceptedFiles={{'application/pdf':['.pdf']}} onFilesSelect={files=>{setSelectedFile(files[0]);setResult(null);}} selectedFiles={selectedFile?[selectedFile]:[]} onRemoveFile={handleReset} disabled={loading} />
 
               {/* Features List */}
               <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="flex items-start space-x-3">
                   <FiCheckCircle className="text-green-500 mt-1 flex-shrink-0" />
                   <div>
-                    <h3 className="font-semibold text-gray-900">Add Text</h3>
+                    <h3 className="font-semibold text-gray-900">Edit existing text</h3>
                     <p className="text-sm text-gray-600">
-                      Insert custom text anywhere on your PDF
+                      Correct text or add new content to your page
                     </p>
                   </div>
                 </div>
                 <div className="flex items-start space-x-3">
                   <FiCheckCircle className="text-green-500 mt-1 flex-shrink-0" />
                   <div>
-                    <h3 className="font-semibold text-gray-900">Highlight</h3>
+                    <h3 className="font-semibold text-gray-900">Document Flow</h3>
                     <p className="text-sm text-gray-600">
-                      Add colored highlights to important sections
+                      Let body paragraphs continue across pages
                     </p>
                   </div>
                 </div>
                 <div className="flex items-start space-x-3">
                   <FiCheckCircle className="text-green-500 mt-1 flex-shrink-0" />
                   <div>
-                    <h3 className="font-semibold text-gray-900">Watermark</h3>
+                    <h3 className="font-semibold text-gray-900">Images & shapes</h3>
                     <p className="text-sm text-gray-600">
-                      Add diagonal watermarks to all pages
+                      Add images and visual elements to your page
                     </p>
                   </div>
                 </div>
                 <div className="flex items-start space-x-3">
                   <FiCheckCircle className="text-green-500 mt-1 flex-shrink-0" />
                   <div>
-                    <h3 className="font-semibold text-gray-900">Annotations</h3>
+                    <h3 className="font-semibold text-gray-900">Draft recovery</h3>
                     <p className="text-sm text-gray-600">
-                      Draw shapes and add visual markers
+                      Pick up where you left off on this device
                     </p>
                   </div>
                 </div>
@@ -216,7 +149,7 @@ const EditPdf = () => {
                 <button
                   onClick={handleStartEditing}
                   disabled={!selectedFile || loading}
-                  className="w-full py-3 px-6 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
+                  className="w-full py-3 px-6 bg-primary-600 text-white font-semibold rounded-lg hover:bg-primary-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
                 >
                   {loading ? 'Processing...' : 'Start Editing'}
                 </button>
@@ -239,7 +172,7 @@ const EditPdf = () => {
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
                   <div>
                     <p className="text-gray-600">Texts</p>
-                    <p className="text-2xl font-bold text-blue-600">
+                    <p className="text-2xl font-bold text-primary-600">
                       {result.editsApplied?.texts || 0}
                     </p>
                   </div>
@@ -268,7 +201,7 @@ const EditPdf = () => {
               <div className="flex flex-col sm:flex-row gap-4 justify-center">
                 <button
                   onClick={handleDownload}
-                  className="px-8 py-3 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition-colors"
+                  className="px-8 py-3 bg-primary-600 text-white font-semibold rounded-lg hover:bg-primary-700 transition-colors"
                 >
                   Download Edited PDF
                 </button>
@@ -282,12 +215,12 @@ const EditPdf = () => {
               </div>
             </div>
           )}
-        </div>
+        </fieldset>
 
         {/* Info Section */}
         <div className="mt-8 text-center text-sm text-gray-600">
           <p>
-            Your PDF will be automatically deleted after 1 hour for security.
+            Temporary output files expire after 1 hour.
           </p>
           <p className="mt-2">
             Signed-in users can save output files to cloud storage for 30 days. Drafts stay on this device for up to 24 hours.

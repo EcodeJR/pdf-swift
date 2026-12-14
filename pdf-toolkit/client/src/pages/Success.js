@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { FiCheck } from 'react-icons/fi';
+import { FiCheck, FiClock, FiAlertCircle } from 'react-icons/fi';
 import { GridPattern } from '../components/GridPattern';
 import { paymentAPI } from '../services/api';
 
@@ -30,7 +30,8 @@ const Success = () => {
           await paymentAPI.verifyTransaction(transactionId, txRef);
         }
 
-        await refreshUser();
+        const profile=await refreshUser();
+        if(!profile?.isPremium) setVerificationError('Premium access is not active yet. If you completed payment, refresh this page shortly.');
       } catch (error) {
         setVerificationError(error.response?.data?.message || 'We could not verify your payment yet. Please refresh this page in a moment.');
       } finally {
@@ -52,25 +53,25 @@ const Success = () => {
         <div className="bg-white rounded-lg shadow-xl p-8">
           {/* Success Icon */}
           <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
-            <FiCheck className="w-12 h-12 text-green-600" />
+            {verifying?<FiClock className="w-12 h-12 text-primary-600" />:verificationError?<FiAlertCircle className="w-12 h-12 text-amber-700" />:<FiCheck className="w-12 h-12 text-green-600" />}
           </div>
 
           {/* Title */}
           <h1 className="text-3xl font-extrabold text-gray-900 mb-4">
-            Welcome to Premium! 🎉
+            {verifying ? 'Checking your payment' : verificationError ? 'Payment needs a second look' : 'Welcome to Premium!'}
           </h1>
 
           {/* Description */}
           {verifying ? (
-            <p className="text-gray-600 mb-8">Verifying your payment, please wait...</p>
+            <p role="status" className="text-gray-600 mb-8">Verifying your payment, please wait...</p>
           ) : verificationError ? (
-            <p className="text-red-600 mb-8">{verificationError}</p>
+            <p role="alert" className="text-red-600 mb-8">{verificationError}</p>
           ) : (
             <p className="text-gray-600 mb-8">Your subscription is now active. Thank you for upgrading!</p>
           )}
 
           {/* Benefits List */}
-          <div className="bg-blue-50 rounded-lg p-6 mb-8 text-left">
+          {!verifying&&!verificationError&&<div className="bg-blue-50 rounded-lg p-6 mb-8 text-left">
             <h2 className="font-bold text-gray-900 mb-4">Your Premium Benefits:</h2>
             <ul className="space-y-2 text-sm text-gray-700">
               <li className="flex items-start">
@@ -102,7 +103,7 @@ const Success = () => {
                 Email support within 24 hours
               </li>
             </ul>
-          </div>
+          </div>}
 
           {/* CTA Button */}
           <Link
@@ -113,7 +114,7 @@ const Success = () => {
           </Link>
 
           <p className="text-sm text-gray-500 mt-4">
-            Start enjoying your premium experience right away!
+            You can manage your plan from account settings.
           </p>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '../context/AuthContext';
 import { FiMail, FiLock, FiArrowRight, FiCheck, FiEye, FiEyeOff } from 'react-icons/fi';
@@ -10,11 +10,15 @@ const Login = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [formError,setFormError] = useState('');
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if(loading)return;
+    setFormError('');
 
     if (!email || !password) {
       toast.error('Please fill in all fields');
@@ -23,11 +27,11 @@ const Login = () => {
 
     setLoading(true);
     try {
-      await login(email, password);
+      await login(email.trim(), password);
       toast.success('Login successful!');
-      navigate('/dashboard');
+      navigate(location.state?.from?.startsWith('/') && !location.state.from.startsWith('//') ? location.state.from : '/dashboard', {replace:true});
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Login failed. Please try again.');
+      setFormError(error.response?.data?.message || 'Login failed. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -35,22 +39,22 @@ const Login = () => {
 
   const benefits = [
     'Cloud storage for 30 days',
-    'Priority processing speed',
-    'No ads experience',
+    'Edit and convert with one toolkit',
+    'Ad-free experience with Premium',
     'Batch file processing'
   ];
 
   return (
-    <div className="relative min-h-screen bg-secondary-50">
+    <div className="auth-page relative bg-secondary-50">
       {/* Grid Pattern Background */}
       <GridPattern
         className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)] opacity-20"
         width={60}
         height={60}
       />
-      <div className="min-h-screen flex relative z-10">
+      <div className="auth-layout flex relative z-10">
         {/* Left Side - Form */}
-        <div className="flex-1 flex items-center justify-center px-4 sm:px-6 lg:px-20 xl:px-24">
+        <div className="flex-1 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-20 xl:px-24">
           <div className="max-w-md w-full space-y-8">
             {/* Header */}
             <div className="text-center">
@@ -69,6 +73,7 @@ const Login = () => {
 
             {/* Form */}
             <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
+              {formError&&<p role="alert" className="upload-error">{formError}</p>}
               <div className="space-y-5">
                 {/* Email Input */}
                 <div>
@@ -115,6 +120,8 @@ const Login = () => {
                     />
                     <button
                       type="button"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-pressed={showPassword}
                       onClick={() => setShowPassword(!showPassword)}
                       className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600 transition-colors"
                     >
@@ -146,7 +153,7 @@ const Login = () => {
               {/* Sign Up Link */}
               <p className="text-center text-sm text-gray-600">
                 Don't have an account?{' '}
-                <Link to="/register" className="font-semibold text-primary hover:text-primary-600 transition-colors">
+                <Link to="/register" state={location.state} className="font-semibold text-primary hover:text-primary-600 transition-colors">
                   Create free account
                 </Link>
               </p>
@@ -176,7 +183,7 @@ const Login = () => {
               Why choose PDF Swift?
             </h3>
             <p className="text-lg text-white/90 mb-8">
-              Join thousands of users who trust us with their PDF needs
+              Your documents, ready for the next step
             </p>
 
             <div className="space-y-4">

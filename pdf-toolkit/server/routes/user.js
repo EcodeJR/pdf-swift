@@ -59,6 +59,7 @@ router.get('/files', protect, async (req, res) => {
       const fileObj = file.toObject();
       const artifact = fileObj.artifacts?.[0] || { filename: fileObj.outputFileName, gridFsFileId: fileObj.gridFsFileId };
       fileObj.downloadUrl = downloadUrl(fileObj, artifact);
+      fileObj.artifacts = (fileObj.artifacts || []).map(item => ({ ...item, downloadUrl: downloadUrl(fileObj, item) }));
 
       if (fileObj.expiresAt) {
         const expiresAtTime = new Date(fileObj.expiresAt).getTime();

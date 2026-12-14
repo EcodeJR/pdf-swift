@@ -52,7 +52,7 @@ module.exports = {
         }
       },
       fontFamily: {
-        sans: ['Inter', 'SF Pro Display', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
+        sans: ['Noto Sans', 'SF Pro Display', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
       },
       fontSize: {
         'display': ['72px', { lineHeight: '1.1', letterSpacing: '-0.02em', fontWeight: '800' }],

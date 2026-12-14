@@ -57,9 +57,12 @@ cd ../client
 npm run test:ci
 npm run build
 npm run test:browser
+npm run test:ui
 cd ../..
 .\.venv\Scripts\python.exe -m unittest discover -s pdf-toolkit/server/tests -p test_*.py
 ```
+
+UI tests cover responsive routes at 320px, 390px and desktop widths, upload validation and ordering, account workflows, keyboard focus and an axe accessibility audit. Screenshots and the audit report are saved in the repository-root `test-results` folder.
 
 Browser tests require installed Chrome (or `PDFSWIFT_BROWSER` pointing to Chromium). They use a local production build, real PDF editing/export and stub metadata; no live database, payment or ad services. Backend tests exercise native conversion/OCR, storage rollback, access controls, session revocation, signed webhooks, payment replay and actual multipart validation. Live MongoDB, Redis, Flutterwave and office/strong-compression deployment checks remain separate operational checks.
 

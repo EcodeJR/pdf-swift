@@ -1,3 +1,4 @@
+import ToolHeader from '../../components/ToolHeader';
 import DownloadButton from '../../components/DownloadButton';
 import React, { useState } from 'react';
 import { toast } from 'react-toastify';
@@ -23,6 +24,7 @@ const PdfToWord = () => {
 
   const handleRemoveFile = (index) => {
     setSelectedFiles(selectedFiles.filter((_, i) => i !== index));
+    setConvertedFile(null);
   };
 
   const handleConvert = async () => {
@@ -68,20 +70,13 @@ const PdfToWord = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="tool-workspace min-h-screen bg-gray-50">
       <div className="max-w-4xl mx-auto px-4 py-12">
         {/* Page Title */}
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-gray-900 mb-4">
-            PDF to Word Converter
-          </h1>
-          <p className="text-lg text-gray-600">
-            Convert your PDF files to editable Word documents (DOCX) in seconds
-          </p>
-        </div>
+        <ToolHeader path="/pdf-to-word" />
 
         {/* Main Conversion Card */}
-        <div className="bg-white rounded-lg shadow-lg p-8 mb-8">
+        <fieldset disabled={loading} aria-busy={loading} aria-label="Document options" className="min-w-0 bg-white rounded-lg shadow-lg p-8 mb-8">
           {/* Storage Type Selector */}
           <div className="mb-6">
             <label className="block text-sm font-medium text-gray-700 mb-3">
@@ -91,9 +86,10 @@ const PdfToWord = () => {
               <label className="flex items-center">
                 <input
                   type="radio"
+                  name="storageType"
                   value="temporary"
                   checked={storageType === 'temporary'}
-                  onChange={(e) => setStorageType(e.target.value)}
+                  onChange={(e) => {setStorageType(e.target.value);setConvertedFile(null);}}
                   className="mr-2"
                 />
                 <span className="text-sm">
@@ -104,9 +100,10 @@ const PdfToWord = () => {
               <label className="flex items-center">
                 <input
                   type="radio"
+                  name="storageType"
                   value="cloud"
                   checked={storageType === 'cloud'}
-                  onChange={(e) => setStorageType(e.target.value)}
+                  onChange={(e) => {setStorageType(e.target.value);setConvertedFile(null);}}
                   className="mr-2"
                 />
                 <span className="text-sm">
@@ -119,6 +116,7 @@ const PdfToWord = () => {
 
           {/* File Uploader */}
           <FileUploader
+            disabled={loading}
             onFilesSelect={handleFilesSelect}
             acceptedFiles={{ 'application/pdf': ['.pdf'] }}
             maxFiles={1}
@@ -162,7 +160,7 @@ const PdfToWord = () => {
               </div>
             </div>
           )}
-        </div>
+        </fieldset>
 
         {/* How It Works Section */}
         <div className="bg-white rounded-lg shadow-lg p-8 mb-8">
@@ -197,12 +195,12 @@ const PdfToWord = () => {
           title="Convert PDF to Word Online for Free"
           content={{
             introduction: [
-              "Converting PDF documents to editable Microsoft Word files shouldn't be a hassle. Our PDF to Word converter uses advanced optical character recognition (OCR) and layout analysis to accurately reconstruct your documents.",
+              "Converting PDF documents to editable Microsoft Word files shouldn't be a hassle. Our PDF to Word converter uses layout analysis to reconstruct selectable text and document structure.",
               "Whether you have a scanned invoice, a legal contract, or a research paper, our tool preserves the original fonts, formatting, and tables. No more retyping text or manually fixing broken layouts—get a clean, editable DOCX file in seconds."
             ],
             benefits: [
               "Preserves original layout, tables, and images",
-              "Supports scanned PDFs (OCR technology)",
+              "Works best with text-based PDFs",
               "Fast server-side processing",
               "Secure handling with 1-hour auto-deletion",
               "Works on all devices (Windows, Mac, Mobile)",
@@ -226,7 +224,7 @@ const PdfToWord = () => {
               },
               {
                 question: "Can I convert scanned PDFs?",
-                answer: "Yes, our tool includes basic OCR capabilities to extract text from scanned images, making them editable in Word."
+                answer: "The converter works best with selectable text. Scanned pages may remain images in Word and need separate OCR before their text can be edited."
               },
               {
                 question: "Is there a file size limit?",

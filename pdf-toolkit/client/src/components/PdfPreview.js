@@ -1,132 +1,70 @@
-import {previewWorkerUrl,previewOptions} from '../lib/pdfConfig';
-import React, { useState } from 'react';
+import { previewWorkerUrl, previewOptions } from '../lib/pdfConfig';
+import React, { useEffect, useRef, useState } from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
+import { FiX, FiChevronLeft, FiChevronRight, FiMinus, FiPlus } from 'react-icons/fi';
+import Modal from './Modal';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
-
-// Use the bundled local worker so the app does not depend on CDN fetches.
 pdfjs.GlobalWorkerOptions.workerSrc = previewWorkerUrl;
-
-const PdfPreview = ({ file, onClose }) => {
+export default function PdfPreview({
+  file,
+  onClose
+}) {
   const [numPages, setNumPages] = useState(null);
-  const [pageNumber, setPageNumber] = useState(1);
-  const [scale, setScale] = useState(1.0);
-
-  const onDocumentLoadSuccess = ({ numPages }) => {
-    setNumPages(numPages);
-  };
-
-  const goToPrevPage = () => {
-    setPageNumber(prev => Math.max(prev - 1, 1));
-  };
-
-  const goToNextPage = () => {
-    setPageNumber(prev => Math.min(prev + 1, numPages));
-  };
-
-  const zoomIn = () => {
-    setScale(prev => Math.min(prev + 0.2, 2.0));
-  };
-
-  const zoomOut = () => {
-    setScale(prev => Math.max(prev - 0.2, 0.5));
-  };
-
-  return (
-    <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg max-w-4xl max-h-[90vh] w-full mx-4 flex flex-col">
-        {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b">
-          <h3 className="text-lg font-semibold">PDF Preview</h3>
-          <button
-            onClick={onClose}
-            className="text-gray-500 hover:text-gray-700 transition-colors"
-          >
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-
-        {/* PDF Viewer */}
-        <div className="flex-1 overflow-auto p-4 bg-gray-100">
-          <div className="flex justify-center">
-            <Document
-              options={previewOptions}
-              file={file}
-              onLoadSuccess={onDocumentLoadSuccess}
-              loading={
-                <div className="text-center py-8">
-                  <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
-                  <p className="mt-4 text-gray-600">Loading PDF...</p>
-                </div>
-              }
-              error={
-                <div className="text-center py-8 text-red-600">
-                  <svg className="w-12 h-12 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                  <p className="font-semibold">Failed to load PDF</p>
-                  <p className="text-sm mt-2">Please ensure the file is a valid PDF</p>
-                </div>
-              }
-            >
-              <Page
-                pageNumber={pageNumber}
-                scale={scale}
-                renderTextLayer={true}
-                renderAnnotationLayer={true}
-                className="shadow-lg"
-              />
-            </Document>
-          </div>
-        </div>
-
-        {/* Controls */}
-        <div className="flex items-center justify-between p-4 border-t bg-gray-50">
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={goToPrevPage}
-              disabled={pageNumber <= 1}
-              className="px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
-            >
-              Previous
-            </button>
-            <span className="text-sm font-medium">
-              Page {pageNumber} of {numPages || '...'}
-            </span>
-            <button
-              onClick={goToNextPage}
-              disabled={pageNumber >= numPages}
-              className="px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
-            >
-              Next
-            </button>
-          </div>
-
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={zoomOut}
-              disabled={scale <= 0.5}
-              className="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300 disabled:bg-gray-100 disabled:cursor-not-allowed transition-colors"
-            >
-              -
-            </button>
-            <span className="text-sm font-medium min-w-[60px] text-center">
-              {Math.round(scale * 100)}%
-            </span>
-            <button
-              onClick={zoomIn}
-              disabled={scale >= 2.0}
-              className="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300 disabled:bg-gray-100 disabled:cursor-not-allowed transition-colors"
-            >
-              +
-            </button>
-          </div>
-        </div>
+  const [page, setPage] = useState(1);
+  const [zoom, setZoom] = useState(1);
+  const [width, setWidth] = useState(700);
+  const [failed, setFailed] = useState(false);
+  const viewport = useRef(null);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(180, Math.min(760, entry.contentRect.width - 32))));
+    if (viewport.current) observer.observe(viewport.current);
+    return () => observer.disconnect();
+  }, []);
+  return <Modal label="PDF Preview" onClose={onClose} className="pdf-preview-modal">
+    <header className="preview-header">
+      <div>
+        <h2>PDF Preview</h2>
+        <p>Review your document before sharing.</p>
       </div>
+      <button aria-label="Close PDF preview" onClick={onClose}>
+        <FiX />
+      </button>
+    </header>
+    <div ref={viewport} className="preview-viewport">
+      <Document options={previewOptions} file={file} onLoadSuccess={({
+        numPages
+      }) => {
+        setNumPages(numPages);
+        setFailed(false);
+      }} onLoadError={() => setFailed(true)} loading={<p role="status" className="p-8 text-center">Loading PDF…</p>} error={<div role="alert" className="p-8 text-center text-red-700">
+        <h3 className="font-semibold">This PDF could not be previewed.</h3>
+        <p className="mt-2 text-sm">Close the preview and try opening the downloaded file.</p>
+      </div>}>
+        <Page pageNumber={page} width={width} scale={zoom} renderTextLayer renderAnnotationLayer className="shadow-lg" />
+      </Document>
     </div>
-  );
-};
-
-export default PdfPreview;
+    <footer className="preview-controls">
+      <div>
+        <button aria-label="Previous page" disabled={!numPages || page <= 1 || failed} onClick={() => setPage(value => Math.max(1, value - 1))}>
+          <FiChevronLeft />
+        </button>
+        <span role="status">Page {page} of {numPages || '…'}
+        </span>
+        <button aria-label="Next page" disabled={!numPages || page >= numPages || failed} onClick={() => setPage(value => Math.min(numPages, value + 1))}>
+          <FiChevronRight />
+        </button>
+      </div>
+      <div>
+        <button aria-label="Zoom out" disabled={zoom <= .5} onClick={() => setZoom(value => Math.max(.5, Number((value - .25).toFixed(2))))}>
+          <FiMinus />
+        </button>
+        <button aria-label="Reset zoom" onClick={() => setZoom(1)}>
+          {Math.round(zoom * 100)}%</button>
+        <button aria-label="Zoom in" disabled={zoom >= 2} onClick={() => setZoom(value => Math.min(2, value + .25))}>
+          <FiPlus />
+        </button>
+      </div>
+    </footer>
+  </Modal>;
+}

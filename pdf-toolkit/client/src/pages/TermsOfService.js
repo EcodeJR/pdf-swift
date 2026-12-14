@@ -4,7 +4,7 @@ import { GridPattern } from '../components/GridPattern';
 
 const TermsOfService = () => {
     return (
-        <div className="relative min-h-screen bg-secondary-50">
+        <div className="info-page relative min-h-screen bg-secondary-50">
             <GridPattern
                 className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)] opacity-20"
                 width={60}
