@@ -93,7 +93,7 @@ export const flowExport = (pages, paragraphs, originalPages, metrics, measure) =
         ...page.fragments.map(fragment=>{
           const paragraph=byId.get(fragment.paragraphId);
           const {ascent,descent}=metrics(paragraph);
-          const style={fontSize:fragment.fontSize,fontWeight:paragraph.fontWeight,fontStyle:paragraph.fontStyle,fill:paragraph.fill,underline:paragraph.underline,fontFamily:'Noto Sans'};
+          const style={fontSize:fragment.fontSize,fontWeight:paragraph.fontWeight,fontStyle:paragraph.fontStyle,fill:paragraph.fill,underline:paragraph.underline,fontFamily:paragraph.fontFamily||'Noto Sans'};
           return {type:'textbox',source:'new',modified:true,...style,left:fragment.left,top:fragment.top,width:fragment.width,height:fragment.height,
             text:paragraph.text.slice(fragment.start,fragment.end),opacity:1,
             glyphs:fragment.lines.filter(line=>line.text.trim()).map(line=>{
