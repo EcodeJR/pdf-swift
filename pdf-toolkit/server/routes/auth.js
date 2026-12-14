@@ -5,6 +5,14 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const User = require('../models/User');
 const { protect } = require('../middleware/auth');
+const rateLimit = require('express-rate-limit');
+const authLimiter = rateLimit({windowMs: 15*60*1000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false});
+router.use((req,res,next) => {
+  for (const key of ['email','password','newPassword','token','name']) if (req.body[key] != null && (typeof req.body[key] !== 'string' || req.body[key].length > (key === 'password' || key === 'newPassword' ? 256 : 512))) return res.status(400).json({message:'Invalid account details'});
+  if (typeof req.body.email === 'string') {req.body.email = req.body.email.trim().toLowerCase(); if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(req.body.email)||req.body.email.length>254)return res.status(400).json({message:'Please provide a valid email address'});}
+  next();
+});
+for (const route of ['/register','/login','/forgot-password','/reset-password']) router.use(route, authLimiter);
 const {
   sendWelcomeEmail,
   sendSecurityAlert,
@@ -13,8 +21,8 @@ const {
 } = require('../utils/email');
 
 // Generate JWT Token
-const generateToken = (userId) => {
-  return jwt.sign({ userId }, process.env.JWT_SECRET, {
+const generateToken = (user) => {
+  return jwt.sign({ userId: user._id, tokenVersion: user.tokenVersion || 0 }, process.env.JWT_SECRET, {
     expiresIn: '30d'
   });
 };
@@ -53,10 +61,10 @@ router.post('/register', async (req, res) => {
     });
 
     // Generate token
-    const token = generateToken(user._id);
+    const token = generateToken(user);
 
     // Send welcome email
-    await sendWelcomeEmail(email);
+    sendWelcomeEmail(email).catch(() => console.warn('Welcome email failed'));
 
     res.status(201).json({
       token,
@@ -107,7 +115,7 @@ router.post('/login', async (req, res) => {
     // Check for new device/IP
     const isNewDevice = user.lastLoginIP && user.lastLoginIP !== ip;
     if (isNewDevice) {
-      await sendSecurityAlert(email, ip, device);
+      sendSecurityAlert(email, ip, device).catch(() => console.warn('Security email failed'));
     }
 
     // Update last login info
@@ -117,7 +125,7 @@ router.post('/login', async (req, res) => {
     await user.save();
 
     // Generate token
-    const token = generateToken(user._id);
+    const token = generateToken(user);
 
     res.json({
       token,
@@ -172,19 +180,19 @@ router.post('/forgot-password', async (req, res) => {
 
     const user = await User.findOne({ email });
     if (!user) {
-      return res.status(404).json({ message: 'No account with that email found' });
+      return res.json({ message: 'If an account exists, a reset email will be sent.' });
     }
 
     // Generate reset token
     const resetToken = crypto.randomBytes(32).toString('hex');
-    user.passwordResetToken = resetToken;
+    user.passwordResetToken = crypto.createHash('sha256').update(resetToken).digest('hex');
     user.passwordResetExpires = Date.now() + 3600000; // 1 hour
     await user.save();
 
     // Send reset email
-    await sendPasswordReset(email, resetToken);
+    await sendPasswordReset(email, resetToken).catch(()=>console.warn('Password reset delivery failed'));
 
-    res.json({ message: 'Password reset email sent' });
+    res.json({ message: 'If an account exists, a reset email will be sent.' });
   } catch (error) {
     console.error('Forgot password error:', error);
     res.status(500).json({ message: 'Server error' });
@@ -203,7 +211,7 @@ router.post('/reset-password', async (req, res) => {
     }
 
     const user = await User.findOne({
-      passwordResetToken: token,
+      passwordResetToken: crypto.createHash('sha256').update(String(token || '')).digest('hex'),
       passwordResetExpires: { $gt: Date.now() }
     });
 
@@ -214,12 +222,13 @@ router.post('/reset-password', async (req, res) => {
     // Hash new password
     const salt = await bcrypt.genSalt(10);
     user.password = await bcrypt.hash(newPassword, salt);
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
     user.passwordResetToken = null;
     user.passwordResetExpires = null;
     await user.save();
 
     // Send confirmation email
-    await sendPasswordChanged(user.email);
+    sendPasswordChanged(user.email).catch(() => console.warn('Password notification failed'));
 
     res.json({ message: 'Password reset successful' });
   } catch (error) {
@@ -231,56 +240,5 @@ router.post('/reset-password', async (req, res) => {
 // @route   GET /api/auth/stats
 // @desc    Get user statistics for dashboard
 // @access  Private
-router.get('/stats', protect, async (req, res) => {
-  try {
-    const user = await User.findById(req.user._id);
-    const Conversion = require('../models/Conversion');
-
-    // Check and reset hourly counter if needed
-    const currentTime = new Date();
-    const hoursSinceReset = (currentTime - user.hourResetTime) / (1000 * 60 * 60);
-
-    // Reset counter if more than 1 hour has passed
-    if (hoursSinceReset >= 1 || !user.hourResetTime) {
-      console.log(`🔄 Resetting hourly counter for user ${user._id} (${hoursSinceReset.toFixed(2)} hours since last reset)`);
-      user.conversionsThisHour = 0;
-      user.hourResetTime = currentTime;
-      await user.save();
-    }
-
-    // Check if month needs to be reset
-    const now = new Date();
-    const monthResetTime = new Date(user.monthResetTime);
-    const monthsSinceReset = (now.getFullYear() - monthResetTime.getFullYear()) * 12 + (now.getMonth() - monthResetTime.getMonth());
-
-    if (monthsSinceReset >= 1) {
-      // Reset monthly counter
-      user.conversionsThisMonth = 0;
-      user.monthResetTime = now;
-      await user.save();
-    }
-
-    // Count all active files (temporary + cloud) that haven't expired
-    const activeFilesCount = await Conversion.countDocuments({
-      userId: user._id,
-      $or: [
-        { expiresAt: null }, // Cloud files (no expiry)
-        { expiresAt: { $gt: now } } // Temporary files not yet expired
-      ]
-    });
-
-    res.json({
-      totalConversions: user.totalConversions || 0,
-      conversionsThisMonth: user.conversionsThisMonth || 0,
-      conversionsThisHour: user.conversionsThisHour || 0,
-      filesStored: activeFilesCount,
-      isPremium: user.isPremium,
-      accountType: user.isPremium ? 'Premium' : 'Free'
-    });
-  } catch (error) {
-    console.error('Get stats error:', error);
-    res.status(500).json({ message: 'Server error' });
-  }
-});
-
+router.get('/stats', protect, require('../controllers/statsController'));
 module.exports = router;

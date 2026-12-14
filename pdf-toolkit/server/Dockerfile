@@ -1,5 +1,5 @@
-# Use Node.js 18 slim as base
-FROM node:18-slim
+# Use Node.js 22 slim as base
+FROM node:22-slim
 
 # Install system dependencies for PDF processing and native module building
 RUN apt-get update && apt-get install -y \
@@ -26,11 +26,12 @@ WORKDIR /usr/src/app
 COPY package*.json ./
 
 # Install app dependencies
-RUN npm install --omit=dev --legacy-peer-deps
+RUN npm ci --omit=dev --legacy-peer-deps
 
 # Install Python dependencies for PDF conversion
 # --break-system-packages is required for newer Debian/Ubuntu in Docker without venv
-RUN pip3 install pdf2docx --break-system-packages
+COPY requirements.txt ./
+RUN pip3 install -r requirements.txt --break-system-packages
 
 # Copy app source
 COPY . .

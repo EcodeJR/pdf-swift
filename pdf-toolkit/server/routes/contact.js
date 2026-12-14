@@ -4,7 +4,7 @@ const { submitContact, getContacts, updateContactStatus } = require('../controll
 const { protect, admin } = require('../middleware/auth');
 
 // Public route - Submit contact form
-router.post('/', submitContact);
+router.post('/', require('express-rate-limit')({windowMs:3600000,limit:5}), submitContact);
 
 // Admin routes - Manage contacts
 router.get('/', protect, admin, getContacts);

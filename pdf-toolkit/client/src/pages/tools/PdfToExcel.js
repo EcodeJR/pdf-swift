@@ -1,3 +1,5 @@
+import ToolHeader from '../../components/ToolHeader';
+import DownloadButton from '../../components/DownloadButton';
 // Similar structure to PdfToWord - Copy and modify
 import React, { useState } from 'react';
 import { toast } from 'react-toastify';
@@ -44,25 +46,19 @@ const PdfToExcel = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="tool-workspace min-h-screen bg-gray-50">
       <div className="max-w-4xl mx-auto px-4 py-12">
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-gray-900 mb-4">
-            PDF to Excel Converter
-          </h1>
-          <p className="text-lg text-gray-600">
-            Extract tables and data from PDF to Excel (XLSX) format
-          </p>
-        </div>
+        <ToolHeader path="/pdf-to-excel" />
 
-        <div className="bg-white rounded-lg shadow-lg p-8">
+        <fieldset disabled={loading} aria-busy={loading} aria-label="Document options" className="min-w-0 bg-white rounded-lg shadow-lg p-8">
           <FileUploader
-            onFilesSelect={(files) => setSelectedFiles(files)}
+            disabled={loading}
+            onFilesSelect={(files) => {setSelectedFiles(files);setConvertedFile(null);}}
             acceptedFiles={{ 'application/pdf': ['.pdf'] }}
             maxFiles={1}
             maxSize={user?.isPremium ? 50 * 1024 * 1024 : 10 * 1024 * 1024}
             selectedFiles={selectedFiles}
-            onRemoveFile={(i) => setSelectedFiles(selectedFiles.filter((_, idx) => idx !== i))}
+            onRemoveFile={(i) => {setSelectedFiles(selectedFiles.filter((_, idx) => idx !== i));setConvertedFile(null);}}
           />
 
           <button
@@ -80,21 +76,20 @@ const PdfToExcel = () => {
             )}
           </button>
 
-          {convertedFile && user && user.isPremium && (
-            <div className="mt-6 p-4 bg-green-50 border border-green-200 rounded-lg flex items-center justify-between">
+          {convertedFile && (
+            <div className="mt-6 p-4 bg-green-50 border border-green-200 rounded-lg flex flex-wrap gap-4 items-center justify-between">
               <div>
                 <p className="font-medium text-gray-900">{convertedFile.fileName}</p>
               </div>
-              <a
-                href={conversionAPI.downloadFile(convertedFile.fileName)}
+              <DownloadButton url={convertedFile.downloadUrl} fileName={convertedFile.fileName}
                 className="px-6 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 flex items-center"
               >
                 <FiDownload className="mr-2" />
                 Download
-              </a>
+              </DownloadButton>
             </div>
           )}
-        </div>
+        </fieldset>
 
         {/* Rich SEO Content */}
         <ToolContentSection
@@ -102,19 +97,19 @@ const PdfToExcel = () => {
           content={{
             introduction: [
               "Extracting financial tables, invoices, or reports from PDF documents into Excel spreadsheets can be tedious. Our PDF to Excel converter automates this process, saving you hours of manual data entry.",
-              "Using advanced table recognition algorithms, we accurately identify rows and columns in your PDF and export them directly to a formatted Microsoft Excel (.xlsx) file. All data types are preserved, ensuring your spreadsheets are ready for analysis immediately."
+              "Detected tables are exported to Microsoft Excel (.xlsx) worksheets. Review the result alongside the source, especially when tables contain merged cells or complex layouts."
             ],
             benefits: [
               "Accurate table recognition and extraction",
-              "Preserves cell formatting and data types",
-              "Converts multi-page tables seamlessly",
+              "Exports detected table values into rows and columns",
+              "Exports detected tables to separate worksheets",
               "Secure processing with auto-deletion",
               "No software installation needed",
-              "Works with scanned documents (OCR)"
+              "Works best with text-based tables"
             ],
             howToSteps: [
               "Upload your PDF document containing tables.",
-              "Select your preferred storage mode.",
+              "Check that your PDF contains selectable table text.",
               "Click 'Convert to Excel' to begin extraction.",
               "Our engine analyzes the document structure.",
               "Download your editable Excel (.xlsx) spreadsheet."
@@ -146,7 +141,7 @@ const PdfToExcel = () => {
           isOpen={showAdModal}
           onClose={() => setShowAdModal(false)}
           onAdComplete={() => toast.success('Conversion complete!')}
-          downloadUrl={conversionAPI.downloadFile(convertedFile.fileName)}
+          downloadUrl={convertedFile.downloadUrl}
           fileName={convertedFile.fileName}
         />
       )}

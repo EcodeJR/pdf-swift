@@ -1,10 +1,12 @@
+import ToolHeader from '../../components/ToolHeader';
+import DownloadButton from '../../components/DownloadButton';
 import React, { useState } from 'react';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../context/AuthContext';
 import FileUploader from '../../components/FileUploader';
 import VideoAdModal from '../../components/VideoAdModal';
 import { conversionAPI } from '../../services/api';
-import { FiDownload, FiLoader, FiImage } from 'react-icons/fi';
+import { FiDownload, FiLoader } from 'react-icons/fi';
 import ToolContentSection from '../../components/ToolContentSection';
 
 const PdfToJpg = () => {
@@ -42,34 +44,22 @@ const PdfToJpg = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="tool-workspace min-h-screen bg-gray-50">
       <div className="max-w-4xl mx-auto px-4 py-12">
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-gray-900 mb-4">PDF to JPG Converter</h1>
-          <p className="text-lg text-gray-600">Convert PDF pages to high-quality JPG images</p>
-        </div>
+        <ToolHeader path="/pdf-to-jpg" />
 
-        <div className="bg-white rounded-lg shadow-lg p-8">
+        <fieldset disabled={loading} aria-busy={loading} aria-label="Document options" className="min-w-0 bg-white rounded-lg shadow-lg p-8">
           <FileUploader
+            disabled={loading}
             acceptedFiles={{ 'application/pdf': ['.pdf'] }}
-            onFilesSelect={(files) => setSelectedFile(files[0])}
+            onFilesSelect={(files) => {setSelectedFile(files[0]);setConvertedFiles(null);}}
+            selectedFiles={selectedFile?[selectedFile]:[]}
+            onRemoveFile={()=>{setSelectedFile(null);setConvertedFiles(null);}}
             maxFiles={1}
             maxSize={user?.isPremium ? 50 * 1024 * 1024 : 10 * 1024 * 1024}
-            selectedFiles={selectedFile ? [selectedFile] : []}
           />
 
-          {selectedFile && (
-            <div className="mt-6 p-4 bg-blue-50 rounded-lg">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-3">
-                  <FiImage className="text-blue-600" size={24} />
-                  <div>
-                    <p className="font-medium text-gray-900">{selectedFile.name}</p>
-                    <p className="text-sm text-gray-600">
-                      {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
-                    </p>
-                  </div>
-                </div>
+          {selectedFile && <div className="mt-6">
                 <button
                   onClick={handleConvert}
                   disabled={loading}
@@ -84,23 +74,11 @@ const PdfToJpg = () => {
                     <span>Convert to JPG</span>
                   )}
                 </button>
-              </div>
-            </div>
-          )}
+          </div>}
 
-          {convertedFiles && user && user.isPremium && (
-            <div className="mt-6 p-4 bg-green-50 border border-green-200 rounded-lg flex items-center justify-between">
-              <p className="font-medium text-gray-900">{convertedFiles.fileName}</p>
-              <a
-                href={conversionAPI.downloadFile(convertedFiles.fileName)}
-                className="px-6 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 flex items-center"
-              >
-                <FiDownload className="mr-2" />
-                Download
-              </a>
-            </div>
-          )}
-        </div>
+          {convertedFiles && <section className="mt-6 rounded-xl border border-green-200 bg-green-50 p-5" aria-label="Converted images"><h2 className="font-semibold">Your images are ready</h2><p className="text-sm text-gray-600 mt-2 mb-4">Download each page separately.</p><div className="space-y-2">{(convertedFiles.allImages?.length?convertedFiles.allImages:[convertedFiles.downloadUrl]).map((url,index)=><div className="flex items-center justify-between gap-3 bg-white p-3 rounded-lg" key={url}><span className="text-sm">Page {index+1}</span><DownloadButton url={url} fileName={selectedFile.name.replace(/\.pdf$/i,'')+'-page-'+(index+1)+'.jpg'} className="btn-secondary text-sm py-2 px-3"><FiDownload /> Download page {index+1}</DownloadButton></div>)}</div></section>}
+
+        </fieldset>
 
         {/* Rich SEO Content */}
         <ToolContentSection
@@ -108,22 +86,22 @@ const PdfToJpg = () => {
           content={{
             introduction: [
               "Need to turn a PDF page into an image for social media, a presentation, or a website? Our PDF to JPG converter transforms each page of your document into a high-resolution image file.",
-              "Unlike screenshots which lose quality, our tool renders the PDF pages at high DPI (Dots Per Inch) to ensure text remains crisp and images stay sharp. You can convert limitless pages in a single click."
+              "Unlike screenshots which lose quality, our tool renders the PDF pages at high DPI (Dots Per Inch) to ensure text remains crisp and images stay sharp. Documents are subject to the upload and page limits."
             ],
             benefits: [
-              "High-resolution image output (300 DPI)",
+              "High-resolution image output",
               "Converts every page to a separate image",
               "Maintains color accuracy",
-              "Download as a ZIP archive for multiple pages",
+              "Download each page separately",
               "Instant processing in the cloud",
               "Privacy guaranteed with auto-deletion"
             ],
             howToSteps: [
               "Select the PDF file you want to convert.",
-              "Choose 'Temporary' or 'Cloud' storage.",
+              "Check that you selected the correct PDF.",
               "Click 'Convert to JPG'.",
               "We process each page into a high-quality image.",
-              "Download a ZIP file containing all your images."
+              "Download the JPG images you need."
             ],
             faqs: [
               {
@@ -132,7 +110,7 @@ const PdfToJpg = () => {
               },
               {
                 question: "Can I convert just one page?",
-                answer: "Currently, our tool converts the entire document. You can easily select the specific image files you need from the downloaded folder."
+                answer: "Currently, our tool converts the entire document. You can easily select the specific image files you need from the results list."
               },
               {
                 question: "Are the images compatible with Instagram?",
@@ -170,7 +148,7 @@ const PdfToJpg = () => {
           isOpen={showAdModal}
           onClose={() => setShowAdModal(false)}
           onAdComplete={() => toast.success('Conversion complete!')}
-          downloadUrl={conversionAPI.downloadFile(convertedFiles.fileName)}
+          downloadUrl={convertedFiles.downloadUrl}
           fileName={convertedFiles.fileName}
         />
       )}

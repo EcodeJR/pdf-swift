@@ -1,34 +1,31 @@
-import React, { useState } from 'react';
-import { useDropzone } from 'react-dropzone';
+import ToolHeader from '../../components/ToolHeader';
+import React, { useState, useEffect } from 'react';
+import FileUploader from '../../components/FileUploader';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../context/AuthContext';
-import PdfEditorAdvanced from '../../components/PdfEditorAdvanced';
+import PdfEditorCanvas from '../../components/PdfEditorCanvas';
+import FlowPdfEditor from '../../components/FlowPdfEditor';
 import VideoAdModal from '../../components/VideoAdModal';
 import api from '../../services/api';
 import { logEvent } from '../../services/analytics';
-import { FiUpload, FiEdit3, FiCheckCircle } from 'react-icons/fi';
+import { FiCheckCircle } from 'react-icons/fi';
+import {latestDraft,deleteDraft} from '../../services/editorDrafts';
+import {fetchDownload,downloadFile} from '../../services/downloads';
+import PdfPreview from '../../components/PdfPreview';
 import ToolContentSection from '../../components/ToolContentSection';
 
 const EditPdf = () => {
   const { user } = useAuth();
+  const [recoverable,setRecoverable]=useState(null);
+  const [preview,setPreview]=useState(null);
+  const [storageType,setStorageType]=useState('temporary');
+  const [editorMode,setEditorMode]=useState('page');
+  useEffect(()=>{setRecoverable(null);latestDraft().then(setRecoverable).catch(()=>{});},[user?.id,user?._id]);
   const [selectedFile, setSelectedFile] = useState(null);
   const [showEditor, setShowEditor] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [showAdModal, setShowAdModal] = useState(false);
-
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    accept: {
-      'application/pdf': ['.pdf']
-    },
-    maxFiles: 1,
-    onDrop: (acceptedFiles) => {
-      if (acceptedFiles.length > 0) {
-        setSelectedFile(acceptedFiles[0]);
-        setResult(null);
-      }
-    }
-  });
 
   const handleStartEditing = () => {
     if (!selectedFile) {
@@ -38,28 +35,13 @@ const EditPdf = () => {
     setShowEditor(true);
   };
 
-  const handleSaveEdits = async (edits) => {
+  const handleSaveEdits = async (editorData) => {
     setLoading(true);
     try {
       const formData = new FormData();
       formData.append('file', selectedFile);
-
-      // Add edits to form data
-      if (edits.texts && edits.texts.length > 0) {
-        formData.append('texts', JSON.stringify(edits.texts));
-      }
-      if (edits.images && edits.images.length > 0) {
-        formData.append('images', JSON.stringify(edits.images));
-      }
-      if (edits.annotations && edits.annotations.length > 0) {
-        formData.append('annotations', JSON.stringify(edits.annotations));
-      }
-      if (edits.watermark) {
-        formData.append('watermark', JSON.stringify(edits.watermark));
-      }
-      if (edits.rotate) {
-        formData.append('rotate', JSON.stringify(edits.rotate));
-      }
+      formData.append('canvasData', JSON.stringify(editorData));
+      formData.append('storageType',storageType);
 
       const response = await api.post('/convert/edit-pdf', formData, {
         headers: {
@@ -81,41 +63,19 @@ const EditPdf = () => {
       logEvent('Tool Usage', 'Edit PDF Success', selectedFile.name);
     } catch (error) {
       console.error('Edit error:', error);
-      toast.error(error.response?.data?.message || 'Failed to edit PDF');
+      const message=error.response?.data?.message || 'Failed to edit PDF';
+      toast.error(message);
+      throw new Error(message);
     } finally {
       setLoading(false);
     }
   };
 
   const handleDownload = async () => {
-    if (result?.downloadUrl) {
-      try {
-        // Construct absolute URL
-        let downloadUrl = result.downloadUrl;
-        if (!downloadUrl.startsWith('http')) {
-          const baseUrl = (process.env.REACT_APP_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
-          if (!downloadUrl.startsWith('/')) downloadUrl = `/${downloadUrl}`;
-          downloadUrl = `${baseUrl}${downloadUrl}`;
-        }
-
-        // Fetch as blob to bypass router completely
-        const response = await fetch(downloadUrl);
-        if (!response.ok) throw new Error('Download failed');
-
-        const blob = await response.blob();
-        const url = window.URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = result.fileName || 'edited.pdf';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        window.URL.revokeObjectURL(url);
-      } catch (error) {
-        console.error('Download error:', error);
-        toast.error('Failed to download file. Please try again.');
-      }
-    }
+    try { await downloadFile(result.downloadUrl,result.fileName); } catch(error){toast.error(error.message);}
+  };
+  const handlePreview = async () => {
+    try { setPreview(await fetchDownload(result.downloadUrl,result.fileName)); } catch(error){toast.error(error.message);}
   };
 
   const handleReset = () => {
@@ -125,113 +85,71 @@ const EditPdf = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 py-6 sm:py-12 px-4 sm:px-6 lg:px-8">
+    <div className="tool-workspace min-h-screen bg-gray-50 py-6 sm:py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto">
-        {/* Header */}
-        <div className="text-center mb-6 sm:mb-8">
-          <div className="flex items-center justify-center mb-4">
-            <FiEdit3 className="text-4xl sm:text-5xl text-blue-600" />
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-2">Edit PDF</h1>
-          <p className="text-base sm:text-lg text-gray-600">
-            Add text, highlights, watermarks, and annotations to your PDF
-          </p>
-        </div>
+        <ToolHeader path="/edit-pdf" />
 
         {/* Main Content */}
-        <div className="bg-white rounded-lg shadow-lg p-4 sm:p-8">
+        <fieldset disabled={loading} aria-busy={loading} aria-label="Document options" className="min-w-0 bg-white rounded-lg shadow-lg p-4 sm:p-8">
           {!result ? (
             <>
-              {/* File Upload */}
-              <div
-                {...getRootProps()}
-                className={`border-2 border-dashed rounded-lg p-6 sm:p-12 text-center cursor-pointer transition-colors ${isDragActive
-                  ? 'border-blue-500 bg-blue-50'
-                  : 'border-gray-300 hover:border-blue-400'
-                  }`}
-              >
-                <input {...getInputProps()} />
-                <FiUpload className="mx-auto text-4xl sm:text-5xl text-gray-400 mb-4" />
-                {isDragActive ? (
-                  <p className="text-lg text-blue-600">Drop your PDF here...</p>
-                ) : (
-                  <>
-                    <p className="text-lg text-gray-700 mb-2">
-                      Drag & drop your PDF here, or click to select
-                    </p>
-                    <p className="text-sm text-gray-500">
-                      Only PDF files are supported
-                    </p>
-                  </>
-                )}
-              </div>
-
-              {/* Selected File Info */}
-              {selectedFile && (
-                <div className="mt-6 p-4 bg-blue-50 rounded-lg">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-medium text-gray-900">{selectedFile.name}</p>
-                      <p className="text-sm text-gray-600">
-                        {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
-                      </p>
-                    </div>
-                    <button
-                      onClick={handleReset}
-                      className="text-red-600 hover:text-red-700 text-sm"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              )}
+              {recoverable && <div className="mb-6 rounded-lg bg-primary-50 p-4"><p>A saved editing draft is available on this device.</p><div className="mt-2 flex flex-wrap gap-3"><button className="btn-primary" onClick={()=>{setSelectedFile(recoverable.file);setEditorMode(recoverable.mode==='flow'?'flow':'page');setShowEditor(true);setRecoverable(null);}}>Resume {recoverable.file.name}</button><button onClick={async()=>{await deleteDraft(recoverable.key);setRecoverable(null);}}>Discard draft</button></div></div>}
+              <FileUploader acceptedFiles={{'application/pdf':['.pdf']}} onFilesSelect={files=>{setSelectedFile(files[0]);setResult(null);}} selectedFiles={selectedFile?[selectedFile]:[]} onRemoveFile={handleReset} disabled={loading} />
 
               {/* Features List */}
               <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="flex items-start space-x-3">
                   <FiCheckCircle className="text-green-500 mt-1 flex-shrink-0" />
                   <div>
-                    <h3 className="font-semibold text-gray-900">Add Text</h3>
+                    <h3 className="font-semibold text-gray-900">Edit existing text</h3>
                     <p className="text-sm text-gray-600">
-                      Insert custom text anywhere on your PDF
+                      Correct text or add new content to your page
                     </p>
                   </div>
                 </div>
                 <div className="flex items-start space-x-3">
                   <FiCheckCircle className="text-green-500 mt-1 flex-shrink-0" />
                   <div>
-                    <h3 className="font-semibold text-gray-900">Highlight</h3>
+                    <h3 className="font-semibold text-gray-900">Document Flow</h3>
                     <p className="text-sm text-gray-600">
-                      Add colored highlights to important sections
+                      Let body paragraphs continue across pages
                     </p>
                   </div>
                 </div>
                 <div className="flex items-start space-x-3">
                   <FiCheckCircle className="text-green-500 mt-1 flex-shrink-0" />
                   <div>
-                    <h3 className="font-semibold text-gray-900">Watermark</h3>
+                    <h3 className="font-semibold text-gray-900">Images & shapes</h3>
                     <p className="text-sm text-gray-600">
-                      Add diagonal watermarks to all pages
+                      Add images and visual elements to your page
                     </p>
                   </div>
                 </div>
                 <div className="flex items-start space-x-3">
                   <FiCheckCircle className="text-green-500 mt-1 flex-shrink-0" />
                   <div>
-                    <h3 className="font-semibold text-gray-900">Annotations</h3>
+                    <h3 className="font-semibold text-gray-900">Draft recovery</h3>
                     <p className="text-sm text-gray-600">
-                      Draw shapes and add visual markers
+                      Pick up where you left off on this device
                     </p>
                   </div>
                 </div>
               </div>
 
+              {user && <label className="mt-6 block text-sm">Save output to <select className="ml-2 border rounded p-2" value={storageType} onChange={event=>setStorageType(event.target.value)}><option value="temporary">Temporary storage (1 hour)</option><option value="cloud">Cloud storage (30 days)</option></select></label>}
               {/* Start Editing Button */}
+              <label className="block mt-6 text-sm font-medium">Editing mode
+                <select aria-label="Editing mode" value={editorMode} onChange={event=>setEditorMode(event.target.value)} className="block w-full border rounded p-2 mt-2">
+                  <option value="page">Page editor — preserve positioned layouts</option>
+                  <option value="flow">Document Flow — reflow body text across pages</option>
+                </select>
+              </label>
+              {editorMode==='flow'&&<p className="mt-2 text-sm text-slate-600">For body-text documents up to 30 pages. Paragraphs repaginate as you type, using Noto Sans. Headers, footers and artwork stay fixed; use the page editor for tables or columns.</p>}
               <div className="mt-8">
                 <button
                   onClick={handleStartEditing}
                   disabled={!selectedFile || loading}
-                  className="w-full py-3 px-6 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
+                  className="w-full py-3 px-6 bg-primary-600 text-white font-semibold rounded-lg hover:bg-primary-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
                 >
                   {loading ? 'Processing...' : 'Start Editing'}
                 </button>
@@ -254,7 +172,7 @@ const EditPdf = () => {
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
                   <div>
                     <p className="text-gray-600">Texts</p>
-                    <p className="text-2xl font-bold text-blue-600">
+                    <p className="text-2xl font-bold text-primary-600">
                       {result.editsApplied?.texts || 0}
                     </p>
                   </div>
@@ -283,10 +201,11 @@ const EditPdf = () => {
               <div className="flex flex-col sm:flex-row gap-4 justify-center">
                 <button
                   onClick={handleDownload}
-                  className="px-8 py-3 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition-colors"
+                  className="px-8 py-3 bg-primary-600 text-white font-semibold rounded-lg hover:bg-primary-700 transition-colors"
                 >
                   Download Edited PDF
                 </button>
+                <button onClick={handlePreview} className="px-8 py-3 border rounded-lg">Preview exported PDF</button>
                 <button
                   onClick={handleReset}
                   className="px-8 py-3 bg-gray-200 text-gray-700 font-semibold rounded-lg hover:bg-gray-300 transition-colors"
@@ -296,15 +215,15 @@ const EditPdf = () => {
               </div>
             </div>
           )}
-        </div>
+        </fieldset>
 
         {/* Info Section */}
         <div className="mt-8 text-center text-sm text-gray-600">
           <p>
-            Your PDF will be automatically deleted after 1 hour for security.
+            Temporary output files expire after 1 hour.
           </p>
           <p className="mt-2">
-            Premium users can save edited PDFs to cloud storage.
+            Signed-in users can save output files to cloud storage for 30 days. Drafts stay on this device for up to 24 hours.
           </p>
         </div>
       </div>
@@ -314,28 +233,28 @@ const EditPdf = () => {
         title="Edit PDF Online - Add Text and Shapes"
         content={{
           introduction: [
-            "Need to fill out a form or add notes to a PDF? Our online PDF Editor allows you to add text, shapes, and highlights directly to your document without expensive software.",
-            "Whether you need to fill in a job application, highlight key points in a study guide, or blackout sensitive information, our intuitive editor makes it simple and fast."
+            "Need to edit a PDF like a real document instead of placing annotations on top? Our canvas-based PDF editor extracts page content into editable objects so you can modify text directly in the browser.",
+            "Whether you need to correct a typo, move text, add content, or adjust layout, the editor keeps the workflow fast and browser-friendly."
           ],
           benefits: [
-            "Add text, checkmarks, and shapes",
-            "Highlight and annotate text",
-            "Draw freehand signatures",
-            "No account required for quick edits",
-            "Works in your browser",
-            "Cloud-based secure processing"
+            "Edit extracted PDF text on a canvas",
+            "Add new text, images, and shapes",
+            "Move, resize, and delete objects",
+            "Undo and redo canvas changes",
+            "Works directly in your browser",
+            "Secure PDF reconstruction on download"
           ],
           howToSteps: [
             "Upload your PDF document.",
-            "Choose the tool (Text, Pen, Shape) from the toolbar.",
-            "Click on the page to add your annotation.",
-            "Customize color, size, and position.",
-            "Click 'Save & Download' to get your edited PDF."
+            "Edit the extracted text or add new content on the canvas.",
+            "Move, resize, or delete items as needed.",
+            "Adjust font and object styling in the side panel.",
+            "Click 'Save & Download' to rebuild the PDF."
           ],
           faqs: [
             {
               question: "Can I edit existing text?",
-              answer: "Currently, our tool is an 'annotator', meaning adding new content (text, shapes, signatures) on top of the PDF. To edit existing underlying text, we recommend converting PDF to Word first."
+              answer: "Yes. Existing page text is extracted into editable canvas objects so you can change the content, position, size, and styling before the PDF is rebuilt."
             },
             {
               question: "Is it free to use?",
@@ -343,20 +262,21 @@ const EditPdf = () => {
             },
             {
               question: "Can I save my progress?",
-              answer: "If you are logged in, you can save the file to your cloud storage and continue working on it later. Guest users must download their finished file within the session."
+              answer: "Editing drafts are saved on this device for up to 24 hours. Cloud storage keeps exported files for 30 days."
             }
           ]
         }}
       />
 
+      {preview && <PdfPreview file={preview} onClose={()=>setPreview(null)}/>}
       {/* PDF Editor Modal */}
       {
         showEditor && selectedFile && (
-          <PdfEditorAdvanced
-            file={selectedFile}
-            onSave={handleSaveEdits}
-            onCancel={() => setShowEditor(false)}
-          />
+          React.createElement(editorMode==='flow'?FlowPdfEditor:PdfEditorCanvas, {
+            file:selectedFile,
+            onSave:handleSaveEdits,
+            onCancel:() => setShowEditor(false)
+          })
         )
       }
 

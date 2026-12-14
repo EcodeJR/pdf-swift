@@ -1,23 +1,27 @@
+import {useCapabilities} from '../context/CapabilitiesContext';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { toast } from 'react-toastify';
 import { useAuth } from '../context/AuthContext';
 import { userAPI } from '../services/api';
 import { FiStar, FiZap, FiClock, FiHardDrive, FiFileText, FiTrendingUp, FiArrowRight } from 'react-icons/fi';
 import { GridPattern } from '../components/GridPattern';
 
 const Dashboard = () => {
+  const capabilities=useCapabilities();
+  const hourlyLimit=capabilities.free.conversionsPerHour;
   const { user, refreshUser } = useAuth();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error,setError] = useState(false);
 
   const fetchStats = React.useCallback(async () => {
     try {
       const data = await userAPI.getStats();
       setStats(data);
+      setError(false);
       refreshUser();
     } catch (error) {
-      toast.error('Failed to load statistics');
+      setError(true);
     } finally {
       setLoading(false);
     }
@@ -53,13 +57,13 @@ const Dashboard = () => {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
+        <div role="status" aria-label="Loading dashboard" className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
       </div>
     );
   }
 
   return (
-    <div className="relative min-h-screen bg-[var(--background)]">
+    <div className="dashboard-page relative min-h-screen bg-[var(--background)]">
       {/* Grid Pattern Background */}
       <GridPattern
         className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)] opacity-20"
@@ -83,6 +87,7 @@ const Dashboard = () => {
         </div>
       </div>
 
+      {error&&<div role="alert" className="max-w-7xl mx-auto p-6 text-red-700">Your activity could not be loaded. <button className="underline font-semibold" onClick={fetchStats}>Try again</button></div>}
       {/* Stats Cards (overlapping header) */}
       <div className="max-w-7xl mx-auto px-6 -mt-8 relative z-10 mb-8">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -90,7 +95,7 @@ const Dashboard = () => {
           <div className="card bg-white hover:shadow-lg transition-shadow">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-caption text-[var(--text-secondary)] mb-1">Total Conversions</p>
+                <p className="text-caption text-[var(--text-secondary)] mb-1">Conversions this month</p>
                 <p className="text-3xl font-bold text-[var(--text-primary)]">{stats?.conversionsThisMonth || 0}</p>
               </div>
               <div className="w-12 h-12 bg-[var(--primary)]/10 rounded-lg flex items-center justify-center">
@@ -116,8 +121,8 @@ const Dashboard = () => {
           <div className="card bg-white hover:shadow-lg transition-shadow">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-caption text-[var(--text-secondary)] mb-1">This Month</p>
-                <p className="text-3xl font-bold text-[var(--text-primary)]">{stats?.conversionsThisMonth || 0}</p>
+                <p className="text-caption text-[var(--text-secondary)] mb-1">Conversions this hour</p>
+                <p className="text-3xl font-bold text-[var(--text-primary)]">{stats?.conversionsThisHour || 0}</p>
               </div>
               <div className="w-12 h-12 bg-green/10 rounded-lg flex items-center justify-center">
                 <FiTrendingUp className="w-6 h-6 text-green-600" />
@@ -153,7 +158,7 @@ const Dashboard = () => {
                   <div>
                     <h3 className="text-body font-semibold text-[var(--text-primary)]">Conversions This Hour</h3>
                     <p className="text-caption text-[var(--text-secondary)] mt-1">
-                      {user?.isPremium ? 'Unlimited conversions' : `${stats?.conversionsThisHour || 0} / 5 used`}
+                      {user?.isPremium ? 'Unlimited conversions' : `${stats?.conversionsThisHour || 0} / ${hourlyLimit} used`}
                     </p>
                   </div>
                 </div>
@@ -162,11 +167,11 @@ const Dashboard = () => {
                     <div className="w-full bg-[var(--border)] rounded-full h-2">
                       <div
                         className="bg-[var(--primary)] h-2 rounded-full transition-all"
-                        style={{ width: `${((stats?.conversionsThisHour || 0) / 5) * 100}%` }}
+                        style={{ width: `${Math.min(100,((stats?.conversionsThisHour || 0) / hourlyLimit) * 100)}%` }}
                       ></div>
                     </div>
                     <p className="text-caption text-gray-500 mt-2">
-                      {Math.max(0, 5 - (stats?.conversionsThisHour || 0))} conversions remaining
+                      {Math.max(0, hourlyLimit - (stats?.conversionsThisHour || 0))} conversions remaining
                     </p>
                   </div>
                 )}

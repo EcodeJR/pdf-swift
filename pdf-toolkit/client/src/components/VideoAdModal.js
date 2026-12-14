@@ -1,5 +1,8 @@
+import Modal from './Modal';
 import React, { useState, useEffect, useRef } from 'react';
 import { FiDownload } from 'react-icons/fi';
+import { downloadFile } from '../services/downloads';
+import {useConsent,loadScript} from '../services/consent';
 
 const IMA_TEST_AD_TAG_URL =
   'https://pubads.g.doubleclick.net/gampad/ads?sz=640x480&iu=/124319096/external/single_ad_samples&ciu_szs=300x250&cust_params=deployment%3Ddevsite%26sample_ct%3Dlinear&gdfp_req=1&env=vp&output=vast&unviewed_position_start=1&correlator=';
@@ -27,8 +30,9 @@ const getAdTagUrl = () => {
   return `https://googleads.g.doubleclick.net/pagead/ads?client=${publisherId}&slotname=${adSlot}&ad_type=video&description_url=${encodeURIComponent(descriptionUrl)}&videoad_start_delay=0&env=vp&output=vast&correlator=${Date.now()}`;
 };
 
-const VideoAdModal = ({ isOpen, onClose, onAdComplete, downloadUrl, fileName, adDuration = 15 }) => {
+const VideoAdPlayer = ({ isOpen, onClose, onAdComplete, downloadUrl, fileName, adDuration = 15 }) => {
   const [adCompleted, setAdCompleted] = useState(false);
+  const [downloadError,setDownloadError] = useState('');
   const [countdown, setCountdown] = useState(adDuration);
   const [adError, setAdError] = useState(false);
   const [adPlaying, setAdPlaying] = useState(false);
@@ -68,31 +72,19 @@ const VideoAdModal = ({ isOpen, onClose, onAdComplete, downloadUrl, fileName, ad
 
   const handleDownload = React.useCallback(async () => {
     if (downloadStarted.current) return;
+    setDownloadError('');
 
     if (downloadUrl) {
       downloadStarted.current = true;
       try {
-        console.log('Downloading from:', downloadUrl);
-        const response = await fetch(downloadUrl);
-        if (!response.ok) throw new Error('Download failed');
-
-        const blob = await response.blob();
-        const url = window.URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = fileName || 'downloaded-file.pdf';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        window.URL.revokeObjectURL(url);
+        await downloadFile(downloadUrl,fileName);
 
         setTimeout(() => onClose(), 1000);
       } catch (error) {
+        setDownloadError(error.message || 'Download failed. Please try again.');
         console.error('Download error:', error);
         setAdError(true);
         downloadStarted.current = false;
-        window.open(downloadUrl, '_blank');
-        setTimeout(() => onClose(), 1000);
       }
     }
   }, [downloadUrl, fileName, onClose]);
@@ -250,8 +242,10 @@ const VideoAdModal = ({ isOpen, onClose, onAdComplete, downloadUrl, fileName, ad
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-75 z-50 flex items-center justify-center p-4">
+    <div>
       <div className="bg-white rounded-lg max-w-2xl w-full p-6">
+        <button onClick={onClose} className="block ml-auto text-sm p-2">Close</button>
+        {downloadError&&<p role="alert" className="upload-error mb-4">{downloadError}</p>}
         <h2 className="text-2xl font-bold text-gray-900 mb-4">
           Your file is ready!
         </h2>
@@ -260,7 +254,7 @@ const VideoAdModal = ({ isOpen, onClose, onAdComplete, downloadUrl, fileName, ad
           <>
             <div
               className="bg-gray-900 rounded-lg aspect-video flex items-center justify-center mb-4 relative overflow-hidden"
-              style={{ minHeight: '300px' }}
+              style={{ minHeight: '180px' }}
             >
               {/* Video Element for IMA */}
               <video
@@ -341,5 +335,10 @@ const VideoAdModal = ({ isOpen, onClose, onAdComplete, downloadUrl, fileName, ad
   );
 };
 
+const VideoAdModal=props=>{
+  const consent=useConsent();const [ready,setReady]=useState(Boolean(window.google?.ima));const [busy,setBusy]=useState(false);const [downloadError,setDownloadError]=useState('');
+  useEffect(()=>{if(consent&&!ready)loadScript('https://imasdk.googleapis.com/js/sdkloader/ima3.js').then(()=>setReady(true)).catch(()=>{});},[consent,ready]);
+  if(!props.isOpen)return null;
+  return <Modal label="Your file is ready" onClose={props.onClose} busy={busy} className="download-modal">{consent&&ready?<VideoAdPlayer {...props}/>:<div className="p-6 sm:p-8 text-center"><span className="upload-icon"><FiDownload /></span><h2 className="text-xl font-semibold">Your file is ready</h2><p className="text-sm text-gray-500 mt-3 mb-5 break-words">{props.fileName}</p>{downloadError&&<p role="alert" className="upload-error mb-4">{downloadError}</p>}<button disabled={busy} className="btn-primary w-full" onClick={async()=>{setDownloadError('');setBusy(true);try{await downloadFile(props.downloadUrl,props.fileName);props.onAdComplete?.();props.onClose();}catch(error){setDownloadError(error.message);}finally{setBusy(false);}}}>{busy?'Downloading...':'Download '+props.fileName}</button><button className="block mx-auto mt-4 p-2 text-sm" disabled={busy} onClick={props.onClose}>Close</button></div>}</Modal>;
+};
 export default VideoAdModal;
-

@@ -9,7 +9,7 @@ const http = require('http');
 const socketIo = require('socket.io');
 const connectDB = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
-const { initCloudUpload } = require('./middleware/upload');
+
 const { cleanupOldFiles } = require('./utils/fileManager');
 const { initGridFS, cleanupExpiredFiles } = require('./utils/gridfsHelper');
 const { fingerprintMiddleware, blockCheckMiddleware } = require('./middleware/deviceFingerprint');
@@ -41,20 +41,16 @@ const io = socketIo(server, {
 // Make io accessible to routes
 app.set('io', io);
 
-// Socket.io connection handling
-io.on('connection', (socket) => {
-  console.log(`✅ Client connected: ${socket.id}`);
-
-  socket.on('disconnect', () => {
-    console.log(`❌ Client disconnected: ${socket.id}`);
-  });
-
-  // Join room for specific user
-  socket.on('join', (userId) => {
-    socket.join(`user:${userId}`);
-    console.log(`User ${userId} joined their room`);
-  });
+// Authenticate sockets and derive rooms from the authenticated identity.
+io.use(async(socket,next)=>{
+  try{
+    const claim=require('jsonwebtoken').verify(socket.handshake.auth?.token,process.env.JWT_SECRET);
+    const user=await require('./models/User').findById(claim.userId);
+    if(!user||(claim.tokenVersion||0)!==(user.tokenVersion||0))return next(new Error('Unauthorized'));
+    socket.data.userId=String(user._id);next();
+  }catch{next(new Error('Unauthorized'));}
 });
+io.on('connection',socket=>socket.join('user:'+socket.data.userId));
 
 // Connect to MongoDB
 connectDB().then(async () => {
@@ -92,7 +88,7 @@ connectDB().then(async () => {
 });
 
 // Initialize cloud upload after DB connection
-initCloudUpload();
+
 
 // Security middleware
 app.use(helmet());
@@ -126,6 +122,9 @@ fs.mkdir(uploadsDir, { recursive: true }).catch(console.error);
 
 
 // API Routes
+app.get('/api/health',(req,res)=>res.status(require('mongoose').connection.readyState===1?200:503).json({ready:require('mongoose').connection.readyState===1}));
+app.use('/api',(req,res,next)=>require('mongoose').connection.readyState===1?next():res.status(503).json({message:'Service is starting. Please retry shortly.'}));
+app.get('/api/capabilities',(req,res)=>res.json(require('./config/capabilities')));
 app.use('/api/auth', authRoutes);
 app.use('/api/convert', convertRoutes);
 app.use('/api/payment', paymentRoutes);
@@ -138,14 +137,21 @@ app.use('/api/contact', contactRoutes);
 app.use(errorHandler);
 
 // Cleanup cron job - runs every hour
-cron.schedule('0 * * * *', async () => {
+cron.schedule('*/5 * * * *', async () => {
   console.log('🧹 Running cleanup job...');
 
   try {
+    const Conversion = require('./models/Conversion');
+    for (const record of await Conversion.find({expiresAt:{$lte:new Date()}})) {
+      await require('./utils/storageService').removeBytes(record);
+      await Conversion.deleteOne({_id:record._id});
+    }
+    await require('./models/User').updateMany({isPremium:true,premiumExpiresAt:{$lte:new Date(),$ne:null}},{$set:{isPremium:false,subscriptionStatus:'expired'}});
     // Clean up local temporary files
     const uploadsPath = path.join(__dirname, 'uploads');
     const oneHour = 60 * 60 * 1000;
     const localResult = await cleanupOldFiles(uploadsPath, oneHour);
+    await cleanupOldFiles(path.join(uploadsPath,'queued'),oneHour).catch(()=>{});
     console.log(`✅ Local cleanup: Deleted ${localResult.deleted} files, skipped ${localResult.skipped} active files.`);
 
     // Clean up expired GridFS files
@@ -153,7 +159,7 @@ cron.schedule('0 * * * *', async () => {
     console.log(`✅ GridFS cleanup: Deleted ${gridfsDeleted} expired files.`);
 
     // Clean up old jobs from queue
-    await cleanOldJobs();
+    if(require('./config/redis').status === 'ready') await cleanOldJobs();
     console.log(`✅ Job queue cleanup completed`);
 
     console.log('✅ Cleanup job completed successfully.');
@@ -175,6 +181,9 @@ server.listen(PORT, () => {
 
 // Graceful shutdown
 process.on('SIGTERM', async () => {
+  await require('./utils/ocrService').terminateWorkers();
+  await Promise.all([require('./utils/jobQueue').conversionQueue.close(),require('./utils/jobQueue').ocrQueue.close()]);
+  await require('mongoose').disconnect();
   console.log('📦 Shutting down gracefully...');
   server.close(() => {
     console.log('✅ Server closed');

@@ -55,6 +55,7 @@ const conversionSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     default: null
   },
+  artifacts: [{ filename: String, gridFsFileId: mongoose.Schema.Types.ObjectId, fileSize: Number }],
   createdAt: {
     type: Date,
     default: Date.now

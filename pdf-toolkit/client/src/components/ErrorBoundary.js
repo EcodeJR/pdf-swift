@@ -1,5 +1,4 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -67,7 +66,7 @@ class ErrorBoundary extends React.Component {
 
               {/* Error Message */}
               <p className="text-gray-600 mb-6">
-                We encountered an unexpected error. Don't worry, your data is safe.
+                This page could not be displayed. Try again, or return home to choose another tool.
               </p>
 
               {/* Error Details (Development Only) */}
@@ -92,12 +91,12 @@ class ErrorBoundary extends React.Component {
                 >
                   Try Again
                 </button>
-                <Link
-                  to="/"
+                <a
+                  href="/"
                   className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
                 >
                   Go Home
-                </Link>
+                </a>
               </div>
 
               {/* Support Link */}

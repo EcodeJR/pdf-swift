@@ -1,3 +1,5 @@
+import ToolHeader from '../../components/ToolHeader';
+import DownloadButton from '../../components/DownloadButton';
 import React, { useState } from 'react';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../context/AuthContext';
@@ -49,17 +51,16 @@ const CompressPdf = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="tool-workspace min-h-screen bg-gray-50">
       <div className="max-w-4xl mx-auto px-4 py-12">
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-gray-900 mb-4">Compress PDF</h1>
-          <p className="text-lg text-gray-600">Reduce PDF file size while maintaining quality</p>
-        </div>
+        <ToolHeader path="/compress-pdf" />
 
-        <div className="bg-white rounded-lg shadow-lg p-8">
+        <fieldset disabled={loading} aria-busy={loading} aria-label="Document options" className="min-w-0 bg-white rounded-lg shadow-lg p-8">
           <FileUploader
+            disabled={loading}
             onFilesSelect={(files) => {
               setSelectedFiles(files);
+              setConvertedFile(null);
               setCompressionLevel(null); // Reset selection on new file
             }}
             acceptedFiles={{ 'application/pdf': ['.pdf'] }}
@@ -68,37 +69,38 @@ const CompressPdf = () => {
             selectedFiles={selectedFiles}
             onRemoveFile={(i) => {
               setSelectedFiles([]);
+              setConvertedFile(null);
               setCompressionLevel(null);
             }}
           />
 
           {selectedFiles.length > 0 && (
             <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div
-                onClick={() => setCompressionLevel('basic')}
-                className={`cursor-pointer p-6 rounded-lg border-2 transition-all ${compressionLevel === 'basic'
+              <button type="button" aria-pressed={compressionLevel === 'basic'} disabled={loading}
+                onClick={() => {setCompressionLevel('basic');setConvertedFile(null);}}
+                className={`text-left cursor-pointer p-6 rounded-lg border-2 transition-all ${compressionLevel === 'basic'
                   ? 'border-primary-600 bg-primary-50'
                   : 'border-gray-200 hover:border-primary-300'
                   }`}
               >
                 <h3 className="text-lg font-bold text-gray-900 mb-2">Basic Compression</h3>
                 <p className="text-gray-600 text-sm">
-                  Best for documents with text. Maintains high quality and text selectability. Standard reduction (~10-20%).
+                  Best for documents with text. Maintains high quality and text selectability. The reduction depends on the document.
                 </p>
-              </div>
+              </button>
 
-              <div
-                onClick={() => setCompressionLevel('strong')}
-                className={`cursor-pointer p-6 rounded-lg border-2 transition-all ${compressionLevel === 'strong'
+              <button type="button" aria-pressed={compressionLevel === 'strong'} disabled={loading}
+                onClick={() => {setCompressionLevel('strong');setConvertedFile(null);}}
+                className={`text-left cursor-pointer p-6 rounded-lg border-2 transition-all ${compressionLevel === 'strong'
                   ? 'border-primary-600 bg-primary-50'
                   : 'border-gray-200 hover:border-primary-300'
                   }`}
               >
                 <h3 className="text-lg font-bold text-gray-900 mb-2">Strong Compression</h3>
                 <p className="text-gray-600 text-sm">
-                  Best for scans and heavy images. Converts text to images (not selectable). Maximum reduction (~50%+).
+                  Optimizes image-heavy documents while retaining selectable text. Preview the result before sharing. Image quality may change, so check the finished file.
                 </p>
-              </div>
+              </button>
             </div>
           )}
 
@@ -117,17 +119,16 @@ const CompressPdf = () => {
             )}
           </button>
 
-          {convertedFile && user && user.isPremium && (
+          {convertedFile && (
             <div className="mt-6 p-4 bg-green-50 border border-green-200 rounded-lg">
               <div className="flex items-center justify-between mb-2">
                 <p className="font-medium text-gray-900">{convertedFile.fileName}</p>
-                <a
-                  href={conversionAPI.downloadFile(convertedFile.fileName)}
+                <DownloadButton url={convertedFile.downloadUrl} fileName={convertedFile.fileName}
                   className="px-6 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 flex items-center"
                 >
                   <FiDownload className="mr-2" />
                   Download
-                </a>
+                </DownloadButton>
               </div>
               <p className="text-sm text-gray-600">
                 Reduced by {convertedFile.reductionPercent}%
@@ -135,7 +136,7 @@ const CompressPdf = () => {
               </p>
             </div>
           )}
-        </div>
+        </fieldset>
 
         {/* Rich SEO Content */}
         <ToolContentSection
@@ -155,7 +156,7 @@ const CompressPdf = () => {
             ],
             howToSteps: [
               "Upload your large PDF file.",
-              "Select your storage preference.",
+              "Choose Basic or Strong compression.",
               "Click 'Compress PDF'.",
               "Our engine optimizes the file structure.",
               "Download your smaller, lighter PDF."
@@ -183,7 +184,7 @@ const CompressPdf = () => {
           isOpen={showAdModal}
           onClose={() => setShowAdModal(false)}
           onAdComplete={() => toast.success('Compression complete!')}
-          downloadUrl={conversionAPI.downloadFile(convertedFile.fileName)}
+          downloadUrl={convertedFile.downloadUrl}
           fileName={convertedFile.fileName}
         />
       )}

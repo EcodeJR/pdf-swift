@@ -32,7 +32,7 @@ const createTransporter = () => {
         logger: true,
         tls: {
             // Helpful if running from a local machine with strict antivirus or proxy
-            rejectUnauthorized: false
+            rejectUnauthorized: true
         }
     });
 };

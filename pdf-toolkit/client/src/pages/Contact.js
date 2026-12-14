@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { toast } from 'react-toastify';
 import { contactAPI } from '../services/api';
-import { FiMail, FiPhone, FiMapPin, FiSend } from 'react-icons/fi';
+import { FiMail, FiClock, FiMapPin, FiSend } from 'react-icons/fi';
 import { GridPattern } from '../components/GridPattern';
 
 const Contact = () => {
@@ -12,6 +12,7 @@ const Contact = () => {
         message: ''
     });
     const [loading, setLoading] = useState(false);
+    const [feedback,setFeedback] = useState(null);
 
     const handleChange = (e) => {
         setFormData({
@@ -22,6 +23,8 @@ const Contact = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if(loading)return;
+        setFeedback(null);
 
         if (!formData.name || !formData.email || !formData.subject || !formData.message) {
             toast.error('Please fill in all fields');
@@ -31,17 +34,17 @@ const Contact = () => {
         setLoading(true);
         try {
             await contactAPI.sendMessage(formData);
-            toast.success('Thank you! Your message has been sent. We\'ll get back to you soon.');
+            setFeedback({success:true,message:'Your message has been sent. Thank you for getting in touch.'});
             setFormData({ name: '', email: '', subject: '', message: '' });
         } catch (error) {
-            toast.error(error.response?.data?.message || 'Failed to send message. Please try again.');
+            setFeedback({success:false,message:error.response?.data?.message || 'Your message could not be sent. Please try again.'});
         } finally {
             setLoading(false);
         }
     };
 
     return (
-        <div className="relative min-h-screen bg-secondary-50">
+        <div className="info-page relative min-h-screen bg-secondary-50">
             <GridPattern
                 className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)]"
                 width={60}
@@ -64,6 +67,7 @@ const Contact = () => {
                             <div className="bg-white rounded-2xl shadow-xl p-8">
                                 <h2 className="text-2xl font-bold text-gray-900 mb-6">Send us a Message</h2>
                                 <form onSubmit={handleSubmit} className="space-y-6">
+                                    {feedback&&<p role={feedback.success?'status':'alert'} className={feedback.success?'p-4 rounded-lg bg-green-50 text-green-800 text-sm':'upload-error'}>{feedback.message}</p>}
                                     <div className="grid md:grid-cols-2 gap-6">
                                         <div>
                                             <label htmlFor="name" className="block text-sm font-semibold text-gray-700 mb-2">
@@ -158,11 +162,11 @@ const Contact = () => {
 
                                     <div className="flex items-start gap-4">
                                         <div className="bg-primary/10 p-3 rounded-lg">
-                                            <FiPhone className="w-6 h-6 text-primary" />
+                                            <FiClock className="w-6 h-6 text-primary" />
                                         </div>
                                         <div>
-                                            <h4 className="font-semibold text-gray-900 mb-1">Phone</h4>
-                                            <p className="text-gray-600">Available 24/7</p>
+                                            <h4 className="font-semibold text-gray-900 mb-1">Response time</h4>
+                                            <p className="text-gray-600">During business days</p>
                                         </div>
                                     </div>
 

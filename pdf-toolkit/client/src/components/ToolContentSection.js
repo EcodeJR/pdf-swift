@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useId } from 'react';
 import { FiChevronDown, FiChevronUp, FiCheck, FiHelpCircle } from 'react-icons/fi';
 
 const ToolContentSection = ({ title, content }) => {
+    const faqId = useId();
     const [openFaqIndex, setOpenFaqIndex] = useState(null);
 
     const toggleFaq = (index) => {
@@ -9,7 +10,7 @@ const ToolContentSection = ({ title, content }) => {
     };
 
     return (
-        <div className="mt-16 max-w-4xl mx-auto">
+        <div className="tool-content mt-16 max-w-4xl mx-auto">
             {/* Introduction */}
             <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 mb-8">
                 <h2 className="text-3xl font-bold text-gray-900 mb-6">{title}</h2>
@@ -72,6 +73,8 @@ const ToolContentSection = ({ title, content }) => {
                                 }`}
                         >
                             <button
+                                aria-expanded={openFaqIndex === index}
+                                aria-controls={`${faqId}-answer-${index}`}
                                 className="w-full px-6 py-4 flex items-center justify-between text-left focus:outline-none"
                                 onClick={() => toggleFaq(index)}
                             >
@@ -84,7 +87,9 @@ const ToolContentSection = ({ title, content }) => {
                             </button>
 
                             <div
-                                className={`overflow-hidden transition-all duration-300 ease-in-out ${openFaqIndex === index ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0'
+                                id={`${faqId}-answer-${index}`}
+                                hidden={openFaqIndex !== index}
+                                className={`overflow-hidden transition-all duration-300 ease-in-out ${openFaqIndex === index ? 'opacity-100' : 'max-h-0 opacity-0'
                                     }`}
                             >
                                 <div className="px-6 pb-5 text-gray-600 leading-relaxed border-t border-gray-100 pt-4">

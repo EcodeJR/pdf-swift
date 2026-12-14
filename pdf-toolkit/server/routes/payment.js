@@ -4,6 +4,7 @@ const axios = require('axios');
 const crypto = require('crypto');
 const { protect } = require('../middleware/auth');
 const User = require('../models/User');
+const PaymentEvent = require('../models/PaymentEvent');
 const { sendSubscriptionConfirmation } = require('../utils/email');
 
 const FLW_BASE_URL = process.env.FLW_BASE_URL || 'https://api.flutterwave.com/v3';
@@ -38,7 +39,7 @@ const normalizeTransaction = (transaction = {}, payload = {}) => ({
 const verifyWebhookSignature = (req) => {
   const secretHash = process.env.FLW_WEBHOOK_HASH;
   if (!secretHash) {
-    return true;
+    return false;
   }
 
   const legacyHash = req.headers['verif-hash'];
@@ -50,10 +51,10 @@ const verifyWebhookSignature = (req) => {
       .update(req.rawBody)
       .digest('base64');
 
-    return digest === signature;
+    return typeof signature === 'string' && Buffer.byteLength(digest) === Buffer.byteLength(signature) && crypto.timingSafeEqual(Buffer.from(digest),Buffer.from(signature));
   }
 
-  return legacyHash === secretHash;
+  return typeof legacyHash === 'string' && Buffer.byteLength(legacyHash) === Buffer.byteLength(secretHash) && crypto.timingSafeEqual(Buffer.from(legacyHash),Buffer.from(secretHash));
 };
 
 const verifyTransactionWithFlutterwave = async (transactionId, payload = {}) => {
@@ -80,7 +81,7 @@ const verifyTransactionWithFlutterwave = async (transactionId, payload = {}) => 
     try {
       const result = await attempt();
       if (result) {
-        return normalizeTransaction(result, payload);
+        return normalizeTransaction(result);
       }
     } catch (error) {
       lastError = error;
@@ -91,7 +92,16 @@ const verifyTransactionWithFlutterwave = async (transactionId, payload = {}) => 
 };
 
 const activatePremium = async (user, transaction, subscriptionId = null) => {
+  if (!transaction.id || !transaction.txRef || !user.lastPaymentTxRef || transaction.txRef !== user.lastPaymentTxRef || String(transaction.meta?.userId) !== String(user._id)) throw new Error('Payment does not belong to this checkout');
   const wasPremium = user.isPremium;
+  let event;
+  try { event = await PaymentEvent.findOneAndUpdate({ transactionId: String(transaction.id) }, { $setOnInsert: {
+    userId: user._id, txRef: transaction.txRef, amount: transaction.amount, currency: transaction.currency,
+    periodEnd: new Date(Math.max(Date.now(), user.premiumExpiresAt?.getTime() || 0) + 30*86400000),
+  } }, { upsert: true, new: true }); }
+  catch (error) { if (error.code !== 11000) throw error; event = await PaymentEvent.findOne({transactionId:String(transaction.id)}); }
+  if (String(event.userId) !== String(user._id)) throw new Error('Transaction already claimed');
+  user.premiumExpiresAt = new Date(Math.max(event.periodEnd.getTime(), user.premiumExpiresAt?.getTime() || 0));
 
   user.isPremium = true;
   user.subscriptionStatus = 'active';
@@ -109,7 +119,7 @@ const activatePremium = async (user, transaction, subscriptionId = null) => {
   await user.save();
 
   if (!wasPremium) {
-    await sendSubscriptionConfirmation(user.email);
+    sendSubscriptionConfirmation(user.email).catch(() => console.warn('Subscription notification failed'));
   }
 };
 
@@ -172,7 +182,7 @@ router.post('/create-checkout-session', protect, async (req, res) => {
       txRef
     });
   } catch (error) {
-    console.error('Create checkout session error:', error);
+    console.error('Create checkout session error:', error.message);
     res.status(500).json({ message: 'Error creating checkout session', error: error.message });
   }
 });
@@ -238,7 +248,7 @@ router.post('/webhook', async (req, res) => {
         if (subscriptionId) {
           const user = await User.findOne({ subscriptionId: String(subscriptionId) });
           if (user) {
-            user.isPremium = false;
+            user.isPremium = Boolean(user.premiumExpiresAt && user.premiumExpiresAt > new Date());
             user.subscriptionStatus = 'cancelled';
             user.subscriptionId = null;
             await user.save();
@@ -253,7 +263,7 @@ router.post('/webhook', async (req, res) => {
 
     return res.status(200).json({ received: true });
   } catch (error) {
-    console.error('Webhook handler error:', error);
+    console.error('Webhook handler error:', error.message);
     return res.status(500).json({ error: 'Webhook handler failed' });
   }
 });
@@ -293,7 +303,7 @@ router.post('/verify-transaction', protect, async (req, res) => {
       subscriptionStatus: 'active'
     });
   } catch (error) {
-    console.error('Verify transaction error:', error);
+    console.error('Verify transaction error:', error.message);
     return res.status(500).json({ message: 'Error verifying transaction', error: error.message });
   }
 });
@@ -346,7 +356,7 @@ router.post('/cancel-subscription', protect, async (req, res) => {
 
     res.json({ message: 'Subscription cancelled. You will retain access until the end of your billing period.' });
   } catch (error) {
-    console.error('Cancel subscription error:', error);
+    console.error('Cancel subscription error:', error.message);
     res.status(500).json({ message: 'Error cancelling subscription', error: error.message });
   }
 });
@@ -377,19 +387,19 @@ router.get('/subscription-status', protect, async (req, res) => {
       return res.json({
         isPremium: user.isPremium,
         subscriptionStatus: user.subscriptionStatus,
-        currentPeriodEnd: subscription.next_due_date || subscription.next_charge_date || null,
+        currentPeriodEnd: user.premiumExpiresAt || subscription.next_due_date || subscription.next_charge_date || null,
         cancelAtPeriodEnd: user.subscriptionStatus === 'cancelled'
       });
     } catch (error) {
       return res.json({
         isPremium: user.isPremium,
         subscriptionStatus: user.subscriptionStatus,
-        currentPeriodEnd: null,
+        currentPeriodEnd: user.premiumExpiresAt || null,
         cancelAtPeriodEnd: user.subscriptionStatus === 'cancelled'
       });
     }
   } catch (error) {
-    console.error('Get subscription status error:', error);
+    console.error('Get subscription status error:', error.message);
     res.status(500).json({ message: 'Error fetching subscription status' });
   }
 });

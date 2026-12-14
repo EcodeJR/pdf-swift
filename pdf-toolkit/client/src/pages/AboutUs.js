@@ -13,22 +13,22 @@ const AboutUs = () => {
         {
             icon: FiShield,
             title: 'Privacy First',
-            description: 'All files are automatically deleted after 1 hour. We never store, share, or access your documents.'
+            description: 'Temporary output files expire after one hour. Signed-in users can choose cloud storage for 30 days.'
         },
         {
             icon: FiClock,
             title: 'Always Available',
-            description: '24/7 access to all PDF tools. No downtime, no waiting. Your documents, your schedule.'
+            description: 'Open the toolkit in your browser whenever you need to work on a document.'
         },
         {
             icon: FiGlobe,
-            title: 'Cloud & Local Processing',
-            description: 'Choose between cloud processing or local conversion. Your data, your choice.'
+            title: 'Browser-based Workspace',
+            description: 'Edit your pages in the browser. Files are uploaded to our server for conversion and final PDF export.'
         },
         {
             icon: FiUsers,
-            title: 'Trusted by Thousands',
-            description: 'Join thousands of professionals who trust PDF Swift for their document workflows.'
+            title: 'Built for Everyday Work',
+            description: 'From lecture notes to reports, keep your document tasks in one place.'
         },
         {
             icon: FiHeart,
@@ -38,14 +38,14 @@ const AboutUs = () => {
     ];
 
     const stats = [
-        { value: '100K+', label: 'Files Processed' },
+        { value: '13', label: 'PDF tools' },
         { value: '50MB', label: 'Max File Size (Premium)' },
-        { value: '<3s', label: 'Average Conversion Time' },
-        { value: '99.9%', label: 'Uptime' }
+        { value: '2', label: 'PDF editing modes' },
+        { value: '30 days', label: 'Cloud file retention' }
     ];
 
     return (
-        <div className="relative min-h-screen bg-secondary-50">
+        <div className="info-page relative min-h-screen bg-secondary-50">
             <GridPattern
                 className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)]"
                 width={60}
@@ -155,7 +155,7 @@ const AboutUs = () => {
                             Ready to Simplify Your PDF Workflow?
                         </h2>
                         <p className="text-lg text-gray-600 mb-8">
-                            Join thousands of users who trust PDF Swift for their document needs
+                            Choose a tool and get started with your next document
                         </p>
                         <div className="flex flex-col sm:flex-row gap-4 justify-center">
                             <Link

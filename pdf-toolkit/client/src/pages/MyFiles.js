@@ -1,231 +1,197 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { userAPI, conversionAPI } from '../services/api';
+import { FiDownload, FiTrash2, FiFileText, FiFolder, FiArrowRight, FiSearch, FiClock, FiCloud, FiRefreshCw } from 'react-icons/fi';
+import { userAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { downloadFile } from '../services/downloads';
+import { formatFileSize } from '../components/FileUploader';
 import VideoAdModal from '../components/VideoAdModal';
-import { FiDownload, FiTrash2, FiFileText, FiFolder, FiArrowRight, FiFilter, FiClock, FiCloud } from 'react-icons/fi';
-import { GridPattern } from '../components/GridPattern';
-
-const MyFiles = () => {
-  const { user } = useAuth();
+import Modal from '../components/Modal';
+export default function MyFiles() {
+  const {
+    user
+  } = useAuth();
   const [files, setFiles] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showAdModal, setShowAdModal] = useState(false);
-  const [selectedFile, setSelectedFile] = useState(null);
-
-  useEffect(() => {
-    fetchFiles();
-
-    // Refresh files every minute to update expiry times
-    const interval = setInterval(fetchFiles, 60000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const fetchFiles = async () => {
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [storage, setStorage] = useState('all');
+  const [sort, setSort] = useState('newest');
+  const [download, setDownload] = useState(null);
+  const [artifactGroup, setArtifactGroup] = useState(null);
+  const [deletion, setDeletion] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError,setDeleteError] = useState('');
+  const fetchFiles = useCallback(async () => {
+    setRefreshing(true);
     try {
       const data = await userAPI.getFiles();
       setFiles(data.files || []);
+      setError('');
     } catch (error) {
-      toast.error('Failed to load files');
+      setError('Your files could not be loaded. Please try again.');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  };
-
-  const handleDelete = async (fileId) => {
-    if (!window.confirm('Are you sure you want to delete this file?')) {
-      return;
-    }
-
+  }, []);
+  useEffect(() => {
+    fetchFiles();
+    const interval = setInterval(() => {
+      if (!document.hidden) fetchFiles();
+    }, 60000);
+    return () => clearInterval(interval);
+  }, [fetchFiles]);
+  const remove = async () => {
+    setDeleteError('');
+    setDeleting(true);
     try {
-      await userAPI.deleteFile(fileId);
-      toast.success('File deleted successfully');
-      setFiles(files.filter(f => f._id !== fileId));
+      await userAPI.deleteFile(deletion._id);
+      setFiles(previous => previous.filter(file => file._id !== deletion._id));
+      setDeletion(null);
+      toast.success('File deleted');
     } catch (error) {
-      toast.error('Failed to delete file');
+      setDeleteError('This file could not be deleted. Please try again.');
+    } finally {
+      setDeleting(false);
     }
   };
-
-  const handleDownload = (file) => {
-    // Show ad for free users
-    if (!user?.isPremium) {
-      setSelectedFile(file);
-      setShowAdModal(true);
-    } else {
-      // Premium users download directly
-      window.location.href = conversionAPI.downloadFile(file.outputFileName);
-    }
+  const getDownload = file => {
+    if (!user?.isPremium) setDownload(file);else downloadFile(file.downloadUrl, file.outputFileName).catch(error => toast.error(error.message));
   };
-
-  const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
+  const visible = files.filter(file => (storage === 'all' || file.storageType === storage) && file.outputFileName.toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => sort === 'name' ? a.outputFileName.localeCompare(b.outputFileName) : sort === 'size' ? b.fileSize - a.fileSize : new Date(b.createdAt) - new Date(a.createdAt));
+  const expiry = file => {
+    if (!file.expiresAt) return file.storageType === 'cloud' ? 'Cloud storage · 30-day retention' : 'Temporary storage';
+    const minutes = Math.max(0, Math.ceil((new Date(file.expiresAt) - Date.now()) / 60000));
+    if (minutes < 1) return 'Expired';
+    if (minutes >= 1440) return `Expires in ${Math.ceil(minutes / 1440)} days`;
+    if (minutes >= 60) return `Expires in ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+    return `Expires in ${minutes} min`;
   };
-
-  const formatFileSize = (bytes) => {
-    if (bytes === 0) return '0 Bytes';
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
-  };
-
-  const formatTimeRemaining = (minutes) => {
-    if (minutes < 1) return 'Less than 1 min';
-    if (minutes < 60) return `${minutes} min`;
-    const hours = Math.floor(minutes / 60);
-    const mins = minutes % 60;
-    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
-  };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
+  return <div className="files-page">
+    <header className="account-page-header">
+      <div>
+        <span className="eyebrow">YOUR WORKSPACE</span>
+        <h1>My files</h1>
+        <p>Keep track of your documents and their expiry dates.</p>
       </div>
-    );
-  }
-
-  return (
-    <div className="relative min-h-screen bg-[var(--background)]">
-      <GridPattern
-        className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)] opacity-20"
-        width={60}
-        height={60}
-      />
-      {/* Header */}
-      <div className="bg-[var(--surface)] border-b border-[var(--border)]">
-        <div className="max-w-7xl mx-auto px-6 py-8">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-hero font-bold text-[var(--text-primary)]">My Files</h1>
-              <p className="text-body-sm text-[var(--text-secondary)] mt-1">
-                {files.length} {files.length === 1 ? 'file' : 'files'} stored
-              </p>
+      <Link to="/#tools" className="btn-primary">New document <FiArrowRight />
+      </Link>
+    </header>
+    <div className="files-content">
+      <div className="file-filters">
+        <label className="tool-search">
+          <FiSearch />
+          <span className="sr-only">Search files</span>
+          <input type="search" placeholder="Search your files…" value={query} onChange={event => setQuery(event.target.value)} />
+        </label>
+        <label>
+          <span className="sr-only">Storage type</span>
+          <select value={storage} onChange={event => setStorage(event.target.value)}>
+            <option value="all">All storage</option>
+            <option value="temporary">Temporary</option>
+            <option value="cloud">Cloud</option>
+          </select>
+        </label>
+        <label>
+          <span className="sr-only">Sort files</span>
+          <select value={sort} onChange={event => setSort(event.target.value)}>
+            <option value="newest">Newest first</option>
+            <option value="name">Name A–Z</option>
+            <option value="size">Largest first</option>
+          </select>
+        </label>
+        <button onClick={fetchFiles} disabled={refreshing} aria-label="Refresh files">
+          <FiRefreshCw className={refreshing ? 'animate-spin' : ''} />
+        </button>
+      </div>
+      {error && <div className="upload-error" role="alert">
+        {error} <button onClick={fetchFiles} className="underline font-semibold">Try again</button>
+      </div>}
+      {loading ? <div className="file-empty" role="status">Loading your files…</div> : !visible.length ? <div className="file-empty">
+        <span className="upload-icon">
+          <FiFolder />
+        </span>
+        <h2>
+          {files.length ? 'No matching files' : error ? 'Files unavailable' : 'A fresh workspace.'}
+        </h2>
+        <p>
+          {files.length ? 'Try another name or storage filter.' : error ? 'Use the refresh button to try again.' : 'Your converted files will appear here when you’re signed in.'}
+        </p>
+        {files.length ? <button className="btn-secondary mt-5" onClick={() => {
+          setQuery('');
+          setStorage('all');
+        }}>Clear filters</button> : <Link to="/#tools" className="btn-primary mt-5">Explore PDF tools <FiArrowRight />
+        </Link>}
+      </div> : <>
+        <p role="status" className="text-xs text-gray-500 mb-5">Showing {visible.length} of {files.length} files</p>
+        <div className="file-grid">
+          {visible.map(file => <article key={file._id} className="file-card">
+            <div className="file-card-preview">
+              <FiFileText />
+              <span>
+                {file.outputFileName.split('.').pop().toUpperCase()}
+              </span>
             </div>
-            <Link
-              to="/"
-              className="btn-primary flex items-center group"
-            >
-              <FiArrowRight className="mr-2 group-hover:translate-x-1 transition-transform" />
-              Convert New File
-            </Link>
-          </div>
+            <h2 title={file.outputFileName}>
+              {file.outputFileName}
+            </h2>
+            <p className="file-meta">
+              {formatFileSize(file.fileSize)} · {new Date(file.createdAt).toLocaleDateString(undefined, {
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric'
+              })}
+            </p>
+            <p className="file-expiry">
+              {file.storageType === 'cloud' ? <FiCloud /> : <FiClock />}{expiry(file)}
+            </p>
+            <div className="file-actions">
+              <button className="btn-secondary" onClick={() => file.artifacts?.length > 1 ? setArtifactGroup(file) : getDownload(file)}>
+                <FiDownload /> {file.artifacts?.length > 1 ? `${file.artifacts.length} files` : "Download"}
+              </button>
+              <button className="file-delete" aria-label={`Delete ${file.outputFileName}`} onClick={() => {setDeleteError('');setDeletion(file);}}>
+                <FiTrash2 />
+              </button>
+            </div>
+          </article>)}
+        </div>
+      </>}
+    </div>
+    {artifactGroup && <Modal label="Download converted files" onClose={() => setArtifactGroup(null)} className="confirmation-modal">
+      <div className="p-6">
+        <h2 className="text-xl font-semibold">Choose a file to download</h2>
+        <p className="text-sm text-gray-600 mt-2 mb-5">Each PDF page was converted to a separate image.</p>
+        <div className="space-y-2">
+          {artifactGroup.artifacts.map((artifact, index) => <button key={artifact.filename} className="btn-secondary w-full" onClick={() => {
+            setArtifactGroup(null);
+            getDownload({
+              ...artifactGroup,
+              downloadUrl: artifact.downloadUrl,
+              outputFileName: artifact.filename
+            });
+          }}>
+            <FiDownload /> Download page {index + 1}
+          </button>)}
+        </div>
+        <button className="mt-4 text-sm p-2 block mx-auto" onClick={() => setArtifactGroup(null)}>Close</button>
+      </div>
+    </Modal>}
+    {deletion && <Modal label="Delete file" onClose={() => setDeletion(null)} busy={deleting} className="confirmation-modal">
+      <div className="p-6">
+        <h2 className="text-xl font-semibold">Delete this file?</h2>
+          {deleteError&&<p role="alert" className="upload-error">{deleteError}</p>}
+        <p className="text-sm text-gray-600 mt-3 break-words">“{deletion.outputFileName}” will be permanently removed from your files.</p>
+        <div className="flex gap-3 justify-end mt-6">
+          <button className="btn-secondary" disabled={deleting} onClick={() => setDeletion(null)}>Keep file</button>
+          <button className="btn-primary bg-red-700" disabled={deleting} onClick={remove}>
+            {deleting ? 'Deleting…' : 'Delete file'}
+          </button>
         </div>
       </div>
-
-      {/* Content */}
-      <div className="section relative z-10">
-        {files.length === 0 ? (
-          // Empty State
-          <div className="card text-center py-16 bg-[var(--surface)] border border-[var(--border)]">
-            <div className="w-24 h-24 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-6">
-              <FiFolder className="w-12 h-12 text-[var(--primary)]" />
-            </div>
-            <h3 className="text-heading-sm font-bold mb-2 text-[var(--text-primary)]">No files yet</h3>
-            <p className="text-body-sm text-[var(--text-secondary)] mb-8">
-              Start converting files to see them here
-            </p>
-            <Link to="/" className="btn-primary inline-flex items-center group">
-              Convert Your First File
-              <FiArrowRight className="ml-2 group-hover:translate-x-1 transition-transform" />
-            </Link>
-          </div>
-        ) : (
-          // Files Grid
-          <div>
-            <div className="mb-6 flex items-center space-x-2">
-              <FiFilter className="w-5 h-5 text-[var(--text-secondary)]/50" />
-              <p className="text-caption text-[var(--text-secondary)]">Showing {files.length} files</p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {files.map((file) => (
-                <div
-                  key={file._id}
-                  className="card group cursor-pointer hover:shadow-lg transition-all bg-[var(--surface)] border border-[var(--border)]"
-                >
-                  {/* File Icon / Preview */}
-                  <div className="w-full h-32 bg-[var(--primary-50)] rounded-lg flex items-center justify-center mb-4 group-hover:bg-[var(--primary-100)] transition-colors">
-                    <FiFileText className="w-12 h-12 text-[var(--primary)]" />
-                  </div>
-
-                  {/* Storage Type Badge */}
-                  <div className="mb-3">
-                    {file.storageType === 'temporary' ? (
-                      <div className="flex items-center space-x-1">
-                        <FiClock className={`w-4 h-4 ${file.expiresIn < 10 ? 'text-red-600' : 'text-orange-600'}`} />
-                        <span className={`text-xs font-semibold ${file.expiresIn < 10 ? 'text-red-600' : 'text-orange-600'}`}>
-                          Expires in {formatTimeRemaining(file.expiresIn)}
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="flex items-center space-x-1">
-                        <FiCloud className="w-4 h-4 text-green-600" />
-                        <span className="text-xs font-semibold text-green-600">Permanent</span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* File Info */}
-                  <h3 className="font-semibold text-[var(--text-primary)] truncate text-body-sm mb-1">
-                    {file.outputFileName}
-                  </h3>
-                  <p className="text-xs text-[var(--text-secondary)] mb-2">
-                    {file.conversionType?.toUpperCase()}
-                  </p>
-                  <p className="text-xs text-[var(--text-secondary)] mb-4">
-                    {formatFileSize(file.fileSize)} • {formatDate(file.createdAt)}
-                  </p>
-
-                  {/* Actions (show on hover) */}
-                  <div className="flex items-center space-x-2 opacity-0 group-hover:opacity-100 transition-all">
-                    <button
-                      onClick={() => handleDownload(file)}
-                      className="flex-1 btn-secondary py-2 px-3 text-xs flex items-center justify-center"
-                    >
-                      <FiDownload className="w-4 h-4 mr-1" /> Download
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.preventDefault();
-                        handleDelete(file._id);
-                      }}
-                      className="px-3 py-2 text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg transition-colors"
-                    >
-                      <FiTrash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Video Ad Modal */}
-      {showAdModal && selectedFile && (
-        <VideoAdModal
-          isOpen={showAdModal}
-          onClose={() => setShowAdModal(false)}
-          onAdComplete={() => {
-            // Don't close modal here - let VideoAdModal handle it after download
-            toast.success('Starting download...');
-          }}
-          downloadUrl={conversionAPI.downloadFile(selectedFile.outputFileName)}
-          fileName={selectedFile.outputFileName}
-          adDuration={10}
-        />
-      )}
-    </div>
-  );
-};
-
-export default MyFiles;
-
+    </Modal>}
+    {download && <VideoAdModal isOpen onClose={() => setDownload(null)} onAdComplete={() => {}} downloadUrl={download.downloadUrl} fileName={download.outputFileName} />}
+  </div>;
+}

@@ -1,33 +1,31 @@
 const fs = require('fs').promises;
-const fsSync = require('fs');
+
 const path = require('path');
 const { PDFDocument, rgb, StandardFonts, degrees } = require('pdf-lib');
-const pdfParse = require('pdf-parse');
-const { Document, Paragraph, TextRun, Packer } = require('docx');
 const xlsx = require('xlsx');
 const sharp = require('sharp');
-const PDFDocument2 = require('pdfkit');
 const muhammara = require('muhammara');
 // const { convert } = require('pdf-poppler'); // [REMOVED] Breaks on Linux
-const { exec } = require('child_process');
-const execAsync = require('util').promisify(exec);
+
+
+
 // LibreOffice path for Windows
 // LibreOffice path for Windows/Linux
-const LIBREOFFICE_PATH = process.env.LIBREOFFICE_PATH ||
-  (process.platform === 'win32'
-    ? 'C:\\Program Files\\LibreOffice\\program\\soffice.exe'
-    : '/usr/bin/soffice');
+
 
 // Poppler path for Windows/Linux
-const POPPLER_BIN_PATH = process.env.POPPLER_PATH ||
-  (process.platform === 'win32' ? 'pdftoppm' : 'pdftoppm');
+
 // pdftoppm is usually in the PATH, but users can override via POPPLER_PATH
 
+
+
+
+
 const Conversion = require('../models/Conversion');
-const User = require('../models/User');
+
 const { lockFileWithTimeout, unlockFile } = require('../utils/fileManager');
 const { streamFromGridFS } = require('../utils/gridfsHelper');
-const { handleFileStorage, cleanupFile, validateStorageRequest, getStorageMetadata } = require('../utils/conversionHelper');
+
 
 // Helper to calculate protection flag
 const calculateProtectionFlag = (permissions) => {
@@ -54,51 +52,54 @@ const calculateProtectionFlag = (permissions) => {
   return flag;
 };
 
-// Helper function to track conversion
-const trackConversion = async (userId, ipAddress, conversionType, originalFileName, outputFileName, fileSize, storageType, gridFsFileId = null) => {
-  try {
-    const expiresAt = storageType === 'temporary' ? new Date(Date.now() + 60 * 60 * 1000) : null; // 1 hour for temporary
-
-    await Conversion.create({
-      userId,
-      ipAddress,
-      conversionType,
-      originalFileName,
-      outputFileName,
-      fileSize,
-      storageType,
-      gridFsFileId,
-      expiresAt
-    });
-
-    // Update User statistics if authenticated
-    if (userId) {
-      console.log(`[TrackConversion] Attempting to update stats for user ${userId}`);
-      try {
-        const user = await User.findById(userId);
-        if (user) {
-          user.totalConversions = (user.totalConversions || 0) + 1;
-          user.conversionsThisMonth = (user.conversionsThisMonth || 0) + 1;
-          // NOTE: conversionsThisHour is already incremented by the rate limiter middleware
-          // Do NOT increment it here to avoid double-counting
-
-          // If file was stored in GridFS, add to filesStored
-          if (gridFsFileId) {
-            user.filesStored.push(gridFsFileId);
-          }
-          await user.save();
-          console.log(`[TrackConversion] Successfully updated stats. Total: ${user.totalConversions}`);
-        } else {
-          console.warn(`[TrackConversion] User ${userId} not found`);
-        }
-      } catch (updateError) {
-        console.error('[TrackConversion] Error updating user stats:', updateError);
-      }
-    }
-  } catch (error) {
-    console.error('Error tracking conversion:', error);
+const parseJsonField = (value, fallback) => {
+  if (typeof value === 'undefined' || value === null || value === '') {
+    return fallback;
   }
+
+  if (typeof value === 'string') {
+    return JSON.parse(value);
+  }
+
+  return value;
 };
+
+const {runPythonScript,renderPdfPages}=require('../utils/pythonService');
+
+const toRgbColor = (color, defaultColor = rgb(0, 0, 0)) => {
+  if (!color) return defaultColor;
+
+  if (typeof color === 'object' && typeof color.r === 'number' && typeof color.g === 'number' && typeof color.b === 'number') {
+    return rgb(color.r, color.g, color.b);
+  }
+
+  return defaultColor;
+};
+
+
+
+const isPdfTextObject = (item) => item && ['i-text', 'textbox', 'text'].includes(item.type);
+
+
+
+const extractDataUrl = (value) => {
+  if (!value || typeof value !== 'string') return null;
+  const match = value.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
+  if (!match) return null;
+  return {
+    mimeType: match[1].toLowerCase(),
+    bytes: Buffer.from(match[2], 'base64')
+  };
+};
+
+
+
+const { drawCanvasPageOverlay, removalRegions, getFont, validateGlyphs } = require('../utils/editorExport');
+const { run, popplerPath, convertOffice } = require('../utils/subprocess');
+
+// Helper function to track conversion
+// Output persistence and statistics are finalized once by withOutputStorage.
+const trackConversion = async () => {};
 
 // PDF to Word Converter
 exports.pdfToWord = async (req, res) => {
@@ -119,14 +120,13 @@ exports.pdfToWord = async (req, res) => {
     // Convert using Python pdf2docx
     try {
       const pythonScript = path.join(__dirname, '../utils/pdfToWord.py');
-      // Use python3 explicitly as installed in Docker
-      const command = `python3 "${pythonScript}" "${req.file.path}" "${outputPath}"`;
-      await execAsync(command);
+      await runPythonScript(pythonScript, [req.file.path, outputPath]);
     } catch (error) {
       console.error('Python PDF to Word conversion error:', error.message);
+      if (error.attempts) console.error('Python attempts:', error.attempts.join(' | '));
       // Log stderr if available for debugging
       if (error.stderr) console.error('Python stderr:', error.stderr);
-      throw new Error('Conversion failed. Please allow some time or try a simpler PDF.');
+      throw new Error('Conversion failed. Please install Python or set PYTHON_EXECUTABLE, then try again.');
     }
 
     // Check if output exists
@@ -157,7 +157,7 @@ exports.pdfToWord = async (req, res) => {
     const conversionTime = Date.now() - startTime;
 
     res.json({
-      message: 'PDF converted to Word successfully (High Quality)',
+      message: 'PDF converted to Word successfully',
       downloadUrl: `/api/convert/download/${outputFileName}`,
       fileName: outputFileName,
       fileSize: stats.size,
@@ -184,15 +184,15 @@ exports.pdfToExcel = async (req, res) => {
     const outputFileName = req.file.filename.replace(path.extname(req.file.filename), "") + ".xlsx";
     const outputPath = path.join(outputDir, outputFileName);
 
-    // Convert using LibreOffice
-    // --infilter="calc_pdf_import" forces PDF import into Calc
+    const work=await fs.mkdtemp(path.join(require('os').tmpdir(),'pdfswift-tables-'));
     try {
-      const command = `"${LIBREOFFICE_PATH}" --headless --infilter="calc_pdf_import" --convert-to xlsx --outdir "${outputDir}" "${req.file.path}"`;
-      await execAsync(command);
-    } catch (error) {
-      console.error('LibreOffice PDF to Excel conversion error:', error.message);
-      throw new Error('Conversion failed. Please ensure the file is a valid PDF.');
-    }
+      const json=path.join(work,'tables.json');
+      await runPythonScript(path.join(__dirname,'../utils/extractPdfTables.py'),[req.file.path,json]);
+      const tables=JSON.parse(await fs.readFile(json,'utf8'));
+      const workbook=xlsx.utils.book_new();
+      tables.forEach((table,index)=>xlsx.utils.book_append_sheet(workbook,xlsx.utils.aoa_to_sheet(table.rows),'Page '+table.page+' Table '+(index+1)));
+      xlsx.writeFile(workbook,outputPath);
+    } finally {await fs.rm(work,{recursive:true,force:true});}
 
     // Check if output exists
     try {
@@ -222,7 +222,7 @@ exports.pdfToExcel = async (req, res) => {
     const conversionTime = Date.now() - startTime;
 
     res.json({
-      message: 'PDF converted to Excel successfully (Enhanced Tables)',
+      message: 'PDF converted to Excel successfully',
       downloadUrl: `/api/convert/download/${outputFileName}`,
       fileName: outputFileName,
       fileSize: stats.size,
@@ -252,74 +252,10 @@ exports.compressPdf = async (req, res) => {
     let originalSize;
 
     if (compressionLevel === 'strong') {
-      // STRONG COMPRESSION (Rasterization using pdftoppm)
-      const inputPath = req.file.path;
-      const outputDir = path.join(__dirname, '../uploads', `temp_${Date.now()}`);
-
-      try {
-        await fs.mkdir(outputDir);
-
-        // 1. Convert PDF to Images using pdftoppm (Linux native & Windows compatible)
-        const pdftoppmExec = process.platform === 'win32' && process.env.POPPLER_PATH
-          ? `"${path.join(process.env.POPPLER_PATH, 'pdftoppm.exe')}"`
-          : POPPLER_BIN_PATH;
-
-        const command = `${pdftoppmExec} -jpeg -r 150 "${inputPath}" "${path.join(outputDir, 'page')}"`;
-        await execAsync(command);
-
-        // 2. Compress Images & Build PDF
-        const pdfDoc = await PDFDocument.create();
-        const files = await fs.readdir(outputDir);
-        const imageFiles = files.filter(f => f.startsWith('page') && f.endsWith('.jpg'));
-
-        // Sort by page number (pdftoppm outputs page-1.jpg, page-2.jpg, etc.)
-        imageFiles.sort((a, b) => {
-          const numA = parseInt(a.match(/page-(\d+)/)?.[1] || '0');
-          const numB = parseInt(b.match(/page-(\d+)/)?.[1] || '0');
-          return numA - numB;
-        });
-
-        for (const file of imageFiles) {
-          const filePath = path.join(outputDir, file);
-          const imageBuffer = await fs.readFile(filePath);
-
-          // Compress with Sharp
-          const compressedImage = await sharp(imageBuffer)
-            .jpeg({ quality: 50 }) // Aggressive compression
-            .toBuffer();
-
-          const image = await pdfDoc.embedJpg(compressedImage);
-          const page = pdfDoc.addPage([image.width, image.height]);
-          page.drawImage(image, {
-            x: 0,
-            y: 0,
-            width: image.width,
-            height: image.height
-          });
-        }
-
-        compressedBytes = await pdfDoc.save();
-        await fs.writeFile(outputPath, compressedBytes);
-
-        // Cleanup temp dir
-        for (const file of await fs.readdir(outputDir)) {
-          await fs.unlink(path.join(outputDir, file));
-        }
-        await fs.rmdir(outputDir);
-
-        const stats = await fs.stat(req.file.path);
-        originalSize = stats.size;
-
-      } catch (err) {
-        // Cleanup on error
-        try {
-          const files = await fs.readdir(outputDir);
-          for (const file of files) await fs.unlink(path.join(outputDir, file));
-          await fs.rmdir(outputDir);
-        } catch (e) { }
-        throw err;
-      }
-
+      const input=await fs.readFile(req.file.path);originalSize=input.length;
+      const gs=process.env.GHOSTSCRIPT_PATH || (process.platform==='win32'?'gswin64c':'gs');
+      await run(gs,['-sDEVICE=pdfwrite','-dCompatibilityLevel=1.6','-dPDFSETTINGS=/ebook','-dNOPAUSE','-dBATCH','-dSAFER','-sOutputFile='+outputPath,req.file.path]);
+      compressedBytes=await fs.readFile(outputPath);
     } else {
       // BASIC COMPRESSION (Default)
       const pdfBuffer = await fs.readFile(req.file.path);
@@ -336,6 +272,8 @@ exports.compressPdf = async (req, res) => {
       await fs.writeFile(outputPath, compressedBytes);
     }
 
+    const original=await fs.readFile(req.file.path);
+    if(compressedBytes.length >= original.length){compressedBytes=original;await fs.writeFile(outputPath,original);}
     const compressedSize = compressedBytes.length;
     const reductionPercent = ((originalSize - compressedSize) / originalSize * 100).toFixed(2);
 
@@ -625,34 +563,16 @@ exports.jpgToPdf = async (req, res) => {
 // Download file
 exports.downloadFile = async (req, res) => {
   try {
-    const fileName = req.params.filename;
-    const filePath = path.join(__dirname, '../uploads', fileName);
-
-    // Check if file exists
-    try {
-      await fs.access(filePath);
-    } catch {
-      return res.status(404).json({ message: 'File not found or expired' });
-    }
-
-    // Lock file to prevent cleanup during download (auto-unlocks after 5 minutes)
-    lockFileWithTimeout(fileName, 5 * 60 * 1000);
-
-    res.download(filePath, fileName, async (err) => {
-      // Unlock file after download completes (success or error)
-      unlockFile(fileName);
-
-      if (err) {
-        console.error('Download error:', err);
-        if (!res.headersSent) {
-          res.status(500).json({ message: 'Error downloading file' });
-        }
-      }
-    });
-  } catch (error) {
-    console.error('Download error:', error);
-    res.status(500).json({ message: 'Error downloading file' });
-  }
+    const { safePath } = require('../utils/storageService');
+    const filename = req.params.filename;
+    const filePath = safePath(filename);
+    const record = await Conversion.findOne({ $or: [{ outputFileName: filename }, { 'artifacts.filename': filename }] });
+    if (!require('../utils/access').canAccess(req, record, 'local:' + filename) || record?.storageType === 'cloud') return res.status(404).json({ message: 'File not found or expired' });
+    await fs.access(filePath);
+    res.set('Cache-Control', 'private, no-store');
+    lockFileWithTimeout(filename, 5 * 60 * 1000);
+    res.download(filePath, filename, error => { unlockFile(filename); if (error && !res.headersSent) res.status(404).json({ message: 'File not found or expired' }); });
+  } catch { res.status(404).json({ message: 'File not found or expired' }); }
 };
 
 // PDF to JPG Converter
@@ -676,23 +596,16 @@ exports.pdfToJpg = async (req, res) => {
       page: null // Convert all pages
     };
 
-    // Convert PDF to images using pdftoppm (Linux native & Windows compatible)
+    const renderWork=await fs.mkdtemp(path.join(require('os').tmpdir(),'pdfswift-images-'));
     try {
-      // On Windows, if POPPLER_PATH is provided, use the full path to pdftoppm.exe
-      const pdftoppmExec = process.platform === 'win32' && process.env.POPPLER_PATH
-        ? `"${path.join(process.env.POPPLER_PATH, 'pdftoppm.exe')}"`
-        : POPPLER_BIN_PATH;
-
-      const command = `${pdftoppmExec} -jpeg -r 300 "${pdfPath}" "${path.join(outputDir, baseFileName)}"`;
-      await execAsync(command);
-    } catch (error) {
-      console.error('pdftoppm conversion error:', error.message);
-      throw new Error('Image conversion service failed. Please ensure poppler-utils is installed.');
-    }
+      const source=await PDFDocument.load(await fs.readFile(pdfPath));
+      const rendered=await renderPdfPages(pdfPath,source.getPages().map((_,i)=>i+1),renderWork,'jpg',3000);
+      for(const item of rendered)await fs.copyFile(item.path,path.join(outputDir,baseFileName+'-'+item.page+'.jpg'));
+    } finally {await fs.rm(renderWork,{recursive:true,force:true});}
 
     // Find generated image files
     const files = await fs.readdir(outputDir);
-    const imageFiles = files.filter(f => f.startsWith(baseFileName) && f.endsWith('.jpg'));
+    const imageFiles = files.filter(f => f.startsWith(baseFileName + '-') && f.endsWith('.jpg')).sort((a,b) => Number(a.match(/-(\d+)\.jpg$/)?.[1]) - Number(b.match(/-(\d+)\.jpg$/)?.[1]));
 
     if (imageFiles.length === 0) {
       throw new Error('No images generated from PDF');
@@ -700,7 +613,7 @@ exports.pdfToJpg = async (req, res) => {
 
     // Use the first image as the primary output
     const originalName = path.parse(req.file.originalname).name;
-    const outputFileName = `${originalName}-pdf-swift-1.jpg`; // Use first page
+    const outputFileName = `${baseFileName}-1.jpg`;
     const outputPath = path.join(outputDir, outputFileName);
 
     // Rename the generated file to match our target name if needed
@@ -733,7 +646,7 @@ exports.pdfToJpg = async (req, res) => {
       fileSize: stats.size,
       pageCount: imageFiles.length,
       conversionTime,
-      allImages: imageFiles.map(f => `/api/convert/download/${f}`)
+      allImages: imageFiles.map((f,i) => `/api/convert/download/${i === 0 ? outputFileName : f}`)
     });
   } catch (error) {
     console.error('PDF to JPG error:', error);
@@ -769,8 +682,7 @@ exports.wordToPdf = async (req, res) => {
 
     // Convert to PDF using direct soffice execution
     try {
-      const command = `"${LIBREOFFICE_PATH}" --headless --convert-to pdf --outdir "${outputDir}" "${req.file.path}"`;
-      await execAsync(command);
+      await convertOffice(req.file.path, outputDir, 'pdf');
     } catch (error) {
       console.error('LibreOffice conversion error:', error.message);
 
@@ -872,8 +784,7 @@ exports.excelToPdf = async (req, res) => {
 
     // Convert to PDF using direct soffice execution
     try {
-      const command = `"${LIBREOFFICE_PATH}" --headless --convert-to pdf --outdir "${outputDir}" "${req.file.path}"`;
-      await execAsync(command);
+      await convertOffice(req.file.path, outputDir, 'pdf');
     } catch (error) {
       console.error('LibreOffice conversion error:', error.message);
 
@@ -948,7 +859,7 @@ exports.excelToPdf = async (req, res) => {
   }
 };
 
-// PDF Editor - Add text, images, and annotations
+// PDF Editor - Canvas-based content reconstruction
 exports.editPdf = async (req, res) => {
   const startTime = Date.now();
 
@@ -958,8 +869,7 @@ exports.editPdf = async (req, res) => {
     }
 
 
-    // Get editing instructions from request body
-    // Parse JSON strings if they come as strings (from FormData)
+    let canvasData = null;
     let texts = [];
     let images = [];
     let annotations = [];
@@ -967,287 +877,186 @@ exports.editPdf = async (req, res) => {
     let rotate = null;
 
     try {
-      // Log raw request body for debugging
-      console.log('Raw request body keys:', Object.keys(req.body));
-      console.log('Raw texts:', req.body.texts);
-      console.log('Raw images:', req.body.images);
-
-      texts = typeof req.body.texts === 'string' ? JSON.parse(req.body.texts) : (req.body.texts || []);
-      images = typeof req.body.images === 'string' ? JSON.parse(req.body.images) : (req.body.images || []);
-      annotations = typeof req.body.annotations === 'string' ? JSON.parse(req.body.annotations) : (req.body.annotations || []);
-      watermark = typeof req.body.watermark === 'string' ? JSON.parse(req.body.watermark) : req.body.watermark;
-      rotate = typeof req.body.rotate === 'string' ? JSON.parse(req.body.rotate) : req.body.rotate;
+      canvasData = parseJsonField(req.body.canvasData, null);
+      texts = parseJsonField(req.body.texts, []);
+      images = parseJsonField(req.body.images, []);
+      annotations = parseJsonField(req.body.annotations, []);
+      watermark = parseJsonField(req.body.watermark, null);
+      rotate = parseJsonField(req.body.rotate, null);
     } catch (parseError) {
       console.error('Error parsing edit data:', parseError);
       return res.status(400).json({ message: 'Invalid edit data format' });
     }
 
-    console.log('Parsed edit data:', {
-      textsCount: texts.length,
-      imagesCount: images.length,
-      annotationsCount: annotations.length,
-      hasWatermark: !!watermark
-    });
-
-    // Load the PDF
     const pdfBytes = await fs.readFile(req.file.path);
     const pdfDoc = await PDFDocument.load(pdfBytes);
-    const pages = pdfDoc.getPages();
+    let editedPdfBytes;
 
-    // Add text annotations
-    for (const textItem of texts) {
-      // Skip if text is undefined or empty
-      if (!textItem.text || typeof textItem.text !== 'string') {
-        console.warn('Skipping text item with invalid text:', textItem);
-        continue;
+
+
+    if (canvasData?.pages?.length) {
+
+      const plan = require('../utils/editorDocument').planEditorDocument(canvasData, pdfDoc.getPageCount());
+      const regions = removalRegions(plan.sourcePages, pdfDoc.getPages());
+      let preparedBytes = pdfBytes;
+      if (regions.length) {
+        const work = await fs.mkdtemp(path.join(require('os').tmpdir(), 'pdfswift-edit-'));
+        try {
+          const instructions = path.join(work, 'regions.json');
+          const prepared = path.join(work, 'prepared.pdf');
+          await fs.writeFile(instructions, JSON.stringify(regions));
+          await runPythonScript(path.join(__dirname, '../utils/removePdfText.py'), [req.file.path, prepared, instructions]);
+          preparedBytes = await fs.readFile(prepared);
+        } finally { await fs.rm(work, { recursive: true, force: true }); }
+      }
+      const rebuiltPdfDoc = await PDFDocument.load(preparedBytes);
+      for (const page of plan.added) rebuiltPdfDoc.addPage([page.width, page.height]);
+
+      const rebuiltPages = rebuiltPdfDoc.getPages();
+      for (let index = 0; index < canvasData.pages.length; index += 1) {
+        const pageData = canvasData.pages[index];
+        const explicitPageNumber = Number(pageData?.pageNumber);
+        const targetPageIndex = Number.isFinite(explicitPageNumber) && explicitPageNumber > 0
+          ? explicitPageNumber - 1
+          : index;
+        const targetPage = rebuiltPages[targetPageIndex];
+
+        if (!targetPage || !pageData) continue;
+        try {
+          await drawCanvasPageOverlay(targetPage, pageData, rebuiltPdfDoc);
+
+        } catch (overlayError) {
+          console.error(`[DEBUG] editPdf: Page ${targetPageIndex} overlay failed:`, overlayError);
+          throw overlayError;
+        }
       }
 
-      const page = pages[textItem.page || 0];
-      const { height } = page.getSize(); // Get actual page height
-      const fontSize = textItem.size || 12;
 
-      // Select font based on bold/italic
-      let fontName = StandardFonts.Helvetica;
-      if (textItem.bold && textItem.italic) {
-        fontName = StandardFonts.HelveticaBoldOblique;
-      } else if (textItem.bold) {
-        fontName = StandardFonts.HelveticaBold;
-      } else if (textItem.italic) {
-        fontName = StandardFonts.HelveticaOblique;
+      while(rebuiltPdfDoc.getPageCount()>plan.outputPageCount)rebuiltPdfDoc.removePage(rebuiltPdfDoc.getPageCount()-1);
+      editedPdfBytes = await rebuiltPdfDoc.save();
+
+
+      try {
+        await PDFDocument.load(editedPdfBytes);
+
+      } catch (validationError) {
+        console.error(`[DEBUG] editPdf: PDF validation failed:`, validationError);
+        throw new Error(`Generated PDF failed validation: ${validationError.message}`);
       }
-      const font = await pdfDoc.embedFont(fontName);
+    } else {
+      const pages = pdfDoc.getPages();
 
-      // Parse color - handle both object {r, g, b} and string formats
-      let textColor;
-      if (textItem.color && typeof textItem.color === 'object') {
-        const { r = 0, g = 0, b = 0 } = textItem.color;
-        textColor = rgb(r, g, b);
-      } else {
-        textColor = rgb(0, 0, 0); // Default black
-      }
+      for (const textItem of texts) {
+        if (!textItem?.text || typeof textItem.text !== 'string') continue;
+        const page = pages[textItem.page || 0];
+        if (!page) continue;
+        const { height } = page.getSize();
+        const fontSize = Number(textItem.size || 12);
+        const font = await getFont(pdfDoc, {fontWeight:textItem.bold?'bold':'normal',fontStyle:textItem.italic?'italic':'normal'});
+        const cleanText = textItem.text;
+        validateGlyphs(font, cleanText);
+        if (!cleanText.length) continue;
 
-      // Remove emojis and special characters that WinAnsi can't encode
-      // WinAnsi only supports characters in the range 0x20-0xFF
-      const cleanText = textItem.text.replace(/[^\x20-\xFF]/g, '');
-
-      if (cleanText.length === 0) {
-        console.warn('Text contains only unsupported characters (emojis/special chars), skipping');
-        continue;
-      }
-
-      if (cleanText !== textItem.text) {
-        console.warn('Removed unsupported characters from text:', {
-          original: textItem.text,
-          cleaned: cleanText
+        page.drawText(cleanText, {
+          x: Number(textItem.x || 0),
+          y: height - Number(textItem.y || 0) - fontSize,
+          size: fontSize,
+          color: toRgbColor(textItem.color, rgb(0, 0, 0)),
+          font
         });
       }
 
-      // Convert top-left coordinates (frontend) to bottom-left (pdf-lib)
-      // Subtract y from height to flip coordinate system
-      page.drawText(cleanText, {
-        x: textItem.x,
-        y: height - textItem.y - fontSize, // Adjust for font size as drawText uses baseline
-        size: fontSize,
-        color: textColor,
-        font: font
-      });
-    }
-
-    // Add image annotations
-    for (const imgItem of images) {
-      console.log('Processing image:', { page: imgItem.page, x: imgItem.x, y: imgItem.y, hasData: !!imgItem.imageData });
-
-      const page = pages[imgItem.page || 0];
-      const { height } = page.getSize();
-
-      // If image is base64 or URL, embed it
-      if (imgItem.imageData) {
-        let image;
-        try {
-          // Robustly handle data URL prefix
-          const matches = imgItem.imageData.match(/^data:image\/([a-zA-Z+]+);base64,(.+)$/);
-
-          if (matches && matches.length === 3) {
-            const imageType = matches[1].toLowerCase();
-            const base64Data = matches[2];
-            console.log(`Embedding ${imageType} image...`);
-            const imageBytes = Buffer.from(base64Data, 'base64');
-
-            if (imageType === 'png') {
-              image = await pdfDoc.embedPng(imageBytes);
-            } else if (imageType === 'jpeg' || imageType === 'jpg') {
-              image = await pdfDoc.embedJpg(imageBytes);
-            } else {
-              console.warn(`Unsupported image type for embedding: ${imageType}`);
-            }
-          } else {
-            // Fallback: try to detect type from data itself
-            console.warn('Invalid data URL format, attempting fallback detection');
-
-            // Try to extract base64 data even if format is wrong
-            let base64Data = imgItem.imageData;
-            if (base64Data.includes('base64,')) {
-              base64Data = base64Data.split('base64,')[1];
-            }
-
-            try {
-              const imageBytes = Buffer.from(base64Data, 'base64');
-
-              // Try PNG first (most common)
-              try {
-                image = await pdfDoc.embedPng(imageBytes);
-                console.log('Successfully embedded as PNG (fallback)');
-              } catch (pngError) {
-                // If PNG fails, try JPG
-                try {
-                  image = await pdfDoc.embedJpg(imageBytes);
-                  console.log('Successfully embedded as JPG (fallback)');
-                } catch (jpgError) {
-                  console.error('Failed to embed as both PNG and JPG:', jpgError.message);
-                }
-              }
-            } catch (decodeError) {
-              console.error('Failed to decode base64 image data:', decodeError.message);
-            }
-          }
-
-          if (image) {
-            console.log(`Drawing image at x:${imgItem.x}, y:${height - imgItem.y - (imgItem.height || 100)}`);
-            page.drawImage(image, {
-              x: imgItem.x,
-              y: height - imgItem.y - (imgItem.height || 100), // Adjust for image height (draws from bottom-left)
-              width: imgItem.width || 100,
-              height: imgItem.height || 100
-            });
-            console.log('Image drawn successfully');
-          } else {
-            console.error('Failed to create image object');
-          }
-        } catch (imgError) {
-          console.error('Error embedding image:', imgError);
-        }
-      } else {
-        console.warn('Image item has no imageData');
-      }
-    }
-
-    // Add shape annotations (rectangles, highlights)
-    for (const annotation of annotations) {
-      const page = pages[annotation.page || 0];
-      const { height } = page.getSize();
-
-      // Parse color using rgb() function
-      let annotationColor;
-      if (annotation.color && typeof annotation.color === 'object') {
-        const { r = 1, g = 1, b = 0 } = annotation.color;
-        annotationColor = rgb(r, g, b);
-      } else {
-        annotationColor = rgb(1, 1, 0); // Default yellow
+      for (const imgItem of images) {
+        const page = pages[imgItem.page || 0];
+        if (!page || !imgItem.imageData) continue;
+        const source = extractDataUrl(imgItem.imageData);
+        if (!source) continue;
+        const image = source.mimeType === 'png' ? await pdfDoc.embedPng(source.bytes) : await pdfDoc.embedJpg(source.bytes);
+        page.drawImage(image, {
+          x: Number(imgItem.x || 0),
+          y: page.getSize().height - Number(imgItem.y || 0) - Number(imgItem.height || 100),
+          width: Number(imgItem.width || 100),
+          height: Number(imgItem.height || 100)
+        });
       }
 
-      // Parse border color using rgb() function
-      let borderColor;
-      if (annotation.borderColor && typeof annotation.borderColor === 'object') {
-        const { r = 0, g = 0, b = 0 } = annotation.borderColor;
-        borderColor = rgb(r, g, b);
-      } else {
-        borderColor = undefined; // No border
-      }
+      for (const annotation of annotations) {
+        const page = pages[annotation.page || 0];
+        if (!page) continue;
+        const { height } = page.getSize();
+        const annotationColor = toRgbColor(annotation.color, rgb(1, 1, 0));
+        const borderColor = annotation.borderColor ? toRgbColor(annotation.borderColor, rgb(0, 0, 0)) : undefined;
+        const opacity = Number(annotation.opacity || 0.3);
 
-      const opacity = annotation.opacity || 0.3;
-
-      if (annotation.type === 'rectangle' || annotation.type === 'highlight') {
-        // Validate rectangle has required dimensions
-        if (typeof annotation.x === 'number' && typeof annotation.y === 'number' &&
-          typeof annotation.width === 'number' && typeof annotation.height === 'number') {
+        if (annotation.type === 'rectangle' || annotation.type === 'highlight') {
           page.drawRectangle({
-            x: annotation.x,
-            y: height - annotation.y - (annotation.height || 0), // Adjust for height (draws from bottom-left)
-            width: annotation.width,
-            height: annotation.height,
+            x: Number(annotation.x || 0),
+            y: height - Number(annotation.y || 0) - Number(annotation.height || 0),
+            width: Number(annotation.width || 0),
+            height: Number(annotation.height || 0),
             color: annotationColor,
-            opacity: opacity,
-            borderColor: borderColor,
-            borderWidth: annotation.borderWidth || 1
+            opacity,
+            borderColor,
+            borderWidth: Number(annotation.borderWidth || 1)
           });
-        } else {
-          console.warn('Skipping rectangle annotation with invalid dimensions:', annotation);
         }
-      } else if (annotation.type === 'circle') {
-        // Draw circle using ellipse
-        if (typeof annotation.x === 'number' && typeof annotation.y === 'number' &&
-          typeof annotation.width === 'number' && typeof annotation.height === 'number') {
-          const centerX = annotation.x + annotation.width / 2;
-          const centerY = height - annotation.y - annotation.height / 2;
+
+        if (annotation.type === 'circle') {
           page.drawEllipse({
-            x: centerX,
-            y: centerY,
-            xScale: annotation.width / 2,
-            yScale: annotation.height / 2,
+            x: Number(annotation.x || 0) + Number(annotation.width || 0) / 2,
+            y: height - Number(annotation.y || 0) - Number(annotation.height || 0) / 2,
+            xScale: Number(annotation.width || 0) / 2,
+            yScale: Number(annotation.height || 0) / 2,
             color: annotationColor,
-            opacity: opacity,
-            borderColor: borderColor,
-            borderWidth: annotation.borderWidth || 1
+            opacity,
+            borderColor,
+            borderWidth: Number(annotation.borderWidth || 1)
           });
-        } else {
-          console.warn('Skipping circle annotation with invalid dimensions:', annotation);
         }
-      } else if (annotation.type === 'line') {
-        // Validate line has required coordinates
-        if (typeof annotation.x === 'number' && typeof annotation.y === 'number' &&
-          typeof annotation.x2 === 'number' && typeof annotation.y2 === 'number') {
+
+        if (annotation.type === 'line') {
           page.drawLine({
-            start: { x: annotation.x, y: height - annotation.y },
-            end: { x: annotation.x2, y: height - annotation.y2 },
-            thickness: annotation.thickness || 2,
+            start: { x: Number(annotation.x || 0), y: height - Number(annotation.y || 0) },
+            end: { x: Number(annotation.x2 || 0), y: height - Number(annotation.y2 || 0) },
+            thickness: Number(annotation.thickness || 2),
             color: annotationColor
           });
-        } else {
-          console.warn('Skipping line annotation with invalid coordinates:', annotation);
         }
       }
-    }
 
-    // Add watermark to all pages
-    if (watermark && watermark.text) {
-      const font = await pdfDoc.embedFont('Helvetica');
+      if (watermark && watermark.text) {
+        const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+        const watermarkColor = toRgbColor(watermark.color, rgb(0.5, 0.5, 0.5));
+        const rotationAngle = typeof watermark.rotation === 'object'
+          ? (watermark.rotation.angle || 45)
+          : (watermark.rotation || 45);
 
-      // Parse watermark color
-      let watermarkColor;
-      if (watermark.color && typeof watermark.color === 'object') {
-        const { r = 0.5, g = 0.5, b = 0.5 } = watermark.color;
-        watermarkColor = rgb(r, g, b);
-      } else {
-        watermarkColor = rgb(0.5, 0.5, 0.5); // Default gray
+        pages.forEach(page => {
+          const { width, height } = page.getSize();
+          page.drawText(watermark.text, {
+            x: width / 2 - (watermark.text.length * 10),
+            y: height / 2,
+            size: watermark.size || 50,
+            color: watermarkColor,
+            opacity: watermark.opacity || 0.3,
+            rotate: degrees(rotationAngle),
+            font
+          });
+        });
       }
 
-      // Extract rotation angle from object or use directly
-      const rotationAngle = typeof watermark.rotation === 'object'
-        ? (watermark.rotation.angle || 45)
-        : (watermark.rotation || 45);
+      if (rotate) {
+        const page = pages[rotate.page];
+        if (page) {
+          const currentRotation = page.getRotation().angle;
+          page.setRotation({ angle: currentRotation + (rotate.degrees || 90) });
+        }
+      }
 
-      pages.forEach(page => {
-        const { width, height } = page.getSize();
-        page.drawText(watermark.text, {
-          x: width / 2 - (watermark.text.length * 10),
-          y: height / 2,
-          size: watermark.size || 50,
-          color: watermarkColor,
-          opacity: watermark.opacity || 0.3,
-          rotate: degrees(rotationAngle)
-        });
-      });
-    }
-
-    // Rotate pages if specified
-    if (rotate) {
-      const page = pages[rotate.page];
-      const currentRotation = page.getRotation().angle;
-      page.setRotation({ angle: currentRotation + (rotate.degrees || 90) });
+      editedPdfBytes = await pdfDoc.save();
     }
 
     // Save the edited PDF
-    const editedPdfBytes = await pdfDoc.save();
     const outputFileName = req.file.filename.replace(path.extname(req.file.filename), "") + "-edited.pdf";
     const outputPath = path.join(__dirname, '../uploads', outputFileName);
 
@@ -1271,15 +1080,16 @@ exports.editPdf = async (req, res) => {
     const conversionTime = Date.now() - startTime;
 
     res.json({
-      message: 'PDF edited successfully',
+      message: canvasData?.pages?.length ? 'Canvas PDF edited successfully' : 'PDF edited successfully',
       downloadUrl: `/api/convert/download/${outputFileName}`,
       fileName: outputFileName,
       fileSize: editedPdfBytes.length,
       conversionTime,
       editsApplied: {
-        texts: texts.length,
-        images: images.length,
-        annotations: annotations.length,
+        pages: canvasData?.pages?.length || 0,
+        texts: canvasData?.pages?.reduce((count, page) => count + (page?.objects || []).filter(isPdfTextObject).length, 0) || texts.length,
+        images: canvasData?.pages?.reduce((count, page) => count + (page?.objects || []).filter(item => item?.type === 'image').length, 0) || images.length,
+        annotations: canvasData?.pages?.reduce((count, page) => count + (page?.objects || []).filter(item => ['rect', 'circle', 'line', 'path'].includes(item?.type)).length, 0) || annotations.length,
         watermark: watermark ? true : false,
         rotated: rotate ? true : false
       }
@@ -1287,7 +1097,7 @@ exports.editPdf = async (req, res) => {
   } catch (error) {
     console.error('PDF editing error:', error);
     res.status(500).json({
-      message: 'Error editing PDF. Please ensure the PDF is valid and editing instructions are correct.',
+      message: error.message?.startsWith('The export font') || error.message?.startsWith('Invalid editor') ? error.message : 'Could not edit this PDF. Native text replacement requires Python and the configured PDF dependencies.',
       error: error.message
     });
   }
@@ -1591,16 +1401,19 @@ exports.unlockPdf = async (req, res) => {
     const outputFileName = req.file.filename.replace(path.extname(req.file.filename), "") + "-unlocked.pdf";
     const outputPath = path.join(__dirname, '../uploads', outputFileName);
 
-    // Use muhammara to unlock (create new PDF and copy pages from encrypted source)
+    // Close the native writer on failures too, so bad passwords do not leak file handles.
+    let writer;
     try {
-      const writer = muhammara.createWriter(outputPath);
+      writer = muhammara.createWriter(outputPath);
       // appendPDFPagesFromPDF throws if password is wrong or file invalid
       writer.appendPDFPagesFromPDF(req.file.path, { password });
       writer.end();
+      writer = null;
     } catch (e) {
+      if (writer) { try { writer.end(); } catch {} }
+      await fs.unlink(outputPath).catch(()=>{});
       // Check if encryption related (wrong password usually throws 'unable to append page')
       if (e.message && e.message.includes('unable to append page')) {
-        console.warn(`Unlock PDF failed: Incorrect password provided for file ${req.file.originalname}`);
         return res.status(400).json({ message: 'Incorrect password' });
       }
       console.error('Muhammara unlock error:', e);
@@ -1644,25 +1457,77 @@ exports.unlockPdf = async (req, res) => {
 exports.downloadCloudFile = async (req, res) => {
   try {
     const fileId = req.params.fileId;
-
-    if (!fileId) {
-      return res.status(400).json({ message: 'File ID is required' });
-    }
-
-    // Stream file directly from GridFS to response
+    if (!require('mongoose').isValidObjectId(fileId)) return res.status(404).json({ message: 'File not found' });
+    const record = await Conversion.findOne({ $or: [{ gridFsFileId: fileId }, { 'artifacts.gridFsFileId': fileId }] });
+    if (!require('../utils/access').canAccess(req, record, 'cloud:' + fileId)) return res.status(404).json({ message: 'File not found or expired' });
+    res.set('Cache-Control', 'private, no-store');
     await streamFromGridFS(fileId, res);
+  } catch { if (!res.headersSent) res.status(404).json({ message: 'File not found or expired' }); }
+};
 
-  } catch (error) {
-    console.error('Cloud download error:', error);
-
-    if (error.message === 'File not found in GridFS') {
-      return res.status(404).json({ message: 'File not found or expired' });
+// Render PDF pages as images (for client-side display fallback)
+exports.renderPages = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ message: 'File is required' });
     }
 
-    if (!res.headersSent) {
-      res.status(500).json({ message: 'Error downloading file from cloud storage' });
+    const uploadStats = await fs.stat(req.file.path);
+    if (!uploadStats.size) {
+      return res.status(400).json({ message: 'Uploaded PDF is empty' });
+    }
+
+    const pagesParam = req.body.pages || req.query.pages || '1';
+    const pagesArray = pagesParam.split(',').map(p => parseInt(p.trim())).filter(p => !isNaN(p) && p > 0);
+
+    if (pagesArray.length === 0 || pagesArray.length > 10) {
+      return res.status(400).json({ message: 'Invalid pages parameter' });
+    }
+
+
+
+    const pdfPath = req.file.path;
+    const uploadDir = path.dirname(pdfPath);
+    const baseFilename = `rendered-${Date.now()}`;
+    const ppmPath = path.join(uploadDir, `${baseFilename}.ppm`);
+
+    const source=await PDFDocument.load(await fs.readFile(pdfPath));
+    if(pagesArray.some(p=>p>source.getPageCount()))return res.status(400).json({message:'Invalid page number'});
+    const renderWork=await fs.mkdtemp(path.join(require('os').tmpdir(),'pdfswift-render-'));
+    try {
+      const rendered=await renderPdfPages(pdfPath,pagesArray,renderWork,'png',2400);
+      const pages=[];
+      for(const item of rendered){const bytes=await fs.readFile(item.path);pages.push({page:item.page,dataUrl:'data:image/png;base64,'+bytes.toString('base64'),size:bytes.length});}
+      return res.json({pages,success:true});
+    } finally {await fs.rm(renderWork,{recursive:true,force:true});}
+  } catch (error) {
+    console.error('[renderPages] Error:', error);
+    res.status(500).json({ message: 'Server-side rendering failed', error: error.message });
+  } finally {
+    // Cleanup temp files
+    if (req.file?.path) {
+      try {
+        await fs.unlink(req.file.path);
+      } catch (e) {
+        // Ignore cleanup errors
+      }
     }
   }
 };
 
 
+
+
+exports.importFlow = async (req, res) => {
+  try {
+    const {stdout} = await runPythonScript(path.join(__dirname, '../utils/importFlowPdf.py'), [req.file.path]);
+    const result = JSON.parse(stdout);
+    return res.status(result.success ? 200 : 422).json(result);
+  } catch (error) {
+    console.warn('Document Flow import failed:',error.code || error.name);
+    return res.status(422).json({message:'Document Flow could not import this PDF. Try the page editor instead.'});
+  } finally { if (req.file?.path) await fs.unlink(req.file.path).catch(()=>{}); }
+};
+
+const { withOutputStorage } = require('../utils/storageService');
+for (const [name, type] of Object.entries({pdfToWord:'pdf-to-word',pdfToExcel:'pdf-to-excel',pdfToJpg:'pdf-to-jpg',wordToPdf:'word-to-pdf',excelToPdf:'excel-to-pdf',jpgToPdf:'jpg-to-pdf',compressPdf:'compress-pdf',mergePdf:'merge-pdf',splitPdf:'split-pdf',editPdf:'edit-pdf',protectPdf:'protect-pdf',watermarkPdf:'watermark-pdf',unlockPdf:'unlock-pdf'})) exports[name] = withOutputStorage(exports[name], type);

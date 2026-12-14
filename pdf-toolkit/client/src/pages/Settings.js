@@ -1,15 +1,17 @@
+import Modal from '../components/Modal';
 import React, { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
 import { useAuth } from '../context/AuthContext';
 import { paymentAPI, userAPI } from '../services/api';
 import { FiUser, FiLock, FiStar, FiToggleRight, FiToggleLeft, FiAlertCircle, FiSave, FiX } from 'react-icons/fi';
 import { GridPattern } from '../components/GridPattern';
-import { useTheme } from '../context/ThemeContext';
 
 const Settings = () => {
   const { user, refreshUser, logout } = useAuth();
-  const { setExplicitTheme } = useTheme();
   const [loading, setLoading] = useState(false);
+  const [pendingPreference,setPendingPreference] = useState(null);
+  const [showCancelModal,setShowCancelModal] = useState(false);
+  const [modalError,setModalError] = useState('');
   const [activeTab, setActiveTab] = useState('profile');
   const [editName, setEditName] = useState(user?.name || '');
   const [isSavingName, setIsSavingName] = useState(false);
@@ -58,32 +60,35 @@ const Settings = () => {
 
   const handlePasswordChange = async (e) => {
     e.preventDefault();
+    setModalError('');
     if (passwordData.newPassword !== passwordData.confirmPassword) {
-      toast.error('New passwords do not match');
+      setModalError('New passwords do not match');
       return;
     }
 
     if (passwordData.newPassword.length < 8) {
-      toast.error('Password must be at least 8 characters');
+      setModalError('Password must be at least 8 characters');
       return;
     }
 
     setLoading(true);
     try {
       await userAPI.updatePassword(passwordData.currentPassword, passwordData.newPassword);
+      logout();
       toast.success('Password updated successfully');
       setShowPasswordModal(false);
       setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' });
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Failed to update password');
+      setModalError(error.response?.data?.message || 'Failed to update password');
     } finally {
       setLoading(false);
     }
   };
 
   const handleDeleteAccount = async () => {
+    setModalError('');
     if (!deletePassword) {
-      toast.error('Please enter your password to confirm');
+      setModalError('Please enter your password to confirm');
       return;
     }
 
@@ -93,30 +98,30 @@ const Settings = () => {
       toast.success('Account deleted successfully');
       logout();
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Failed to delete account');
+      setModalError(error.response?.data?.message || 'Failed to delete account');
     } finally {
       setLoading(false);
     }
   };
 
   const handleCancelSubscription = async () => {
-    if (!window.confirm('Are you sure you want to cancel your subscription? You will retain access until the end of your billing period.')) {
-      return;
-    }
-
+    setModalError('');
     setLoading(true);
     try {
       await paymentAPI.cancelSubscription();
       toast.success('Subscription cancelled successfully');
+      setShowCancelModal(false);
       await refreshUser();
     } catch (error) {
-      toast.error('Failed to cancel subscription');
+      setModalError('Failed to cancel subscription');
     } finally {
       setLoading(false);
     }
   };
 
   const handlePreferenceChange = async (key) => {
+    if(pendingPreference)return;
+    setPendingPreference(key);
     const newPreferences = {
       ...preferences,
       [key]: !preferences[key]
@@ -128,19 +133,16 @@ const Settings = () => {
       await userAPI.updatePreferences({ [key]: newPreferences[key] });
       toast.success('Preference updated');
 
-      // If dark mode was toggled, update the theme context immediately
-      if (key === 'darkMode') {
-        setExplicitTheme(newPreferences.darkMode ? 'dark' : 'light');
-      }
+
     } catch (error) {
       // Revert on error
       setPreferences(preferences);
       toast.error('Failed to update preference');
-    }
+    } finally {setPendingPreference(null);}
   };
 
   return (
-    <div className="min-h-screen bg-[var(--background)] text-[var(--text-primary)] transition-colors duration-300">
+    <div className="settings-page relative min-h-screen bg-[var(--background)] text-[var(--text-primary)] transition-colors duration-300">
       <GridPattern
         className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)] opacity-20"
         width={60}
@@ -163,6 +165,7 @@ const Settings = () => {
       <div className="max-w-7xl mx-auto px-6 py-8 relative z-10">
         <div className="flex space-x-4 border-b mb-8 overflow-x-auto">
           <button
+            aria-pressed={activeTab==='profile'}
             onClick={() => setActiveTab('profile')}
             className={`pb-4 px-2 font-semibold whitespace-nowrap transition-colors ${activeTab === 'profile' ? 'border-b-2 border-[var(--primary)] text-[var(--primary)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}
           >
@@ -172,6 +175,7 @@ const Settings = () => {
             </div>
           </button>
           <button
+            aria-pressed={activeTab==='security'}
             onClick={() => setActiveTab('security')}
             className={`pb-4 px-2 font-semibold whitespace-nowrap transition-colors ${activeTab === 'security' ? 'border-b-2 border-[var(--primary)] text-[var(--primary)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}
           >
@@ -181,6 +185,7 @@ const Settings = () => {
             </div>
           </button>
           <button
+            aria-pressed={activeTab==='preferences'}
             onClick={() => setActiveTab('preferences')}
             className={`pb-4 px-2 font-semibold whitespace-nowrap transition-colors ${activeTab === 'preferences' ? 'border-b-2 border-[var(--primary)] text-[var(--primary)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}
           >
@@ -190,6 +195,7 @@ const Settings = () => {
             </div>
           </button>
           <button
+            aria-pressed={activeTab==='subscription'}
             onClick={() => setActiveTab('subscription')}
             className={`pb-4 px-2 font-semibold whitespace-nowrap transition-colors ${activeTab === 'subscription' ? 'border-b-2 border-[var(--primary)] text-[var(--primary)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}
           >
@@ -213,10 +219,11 @@ const Settings = () => {
                   <div className="flex items-center gap-3">
                     <input
                       type="text"
+                      aria-label="Full name"
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
                       placeholder="Enter your full name"
-                      className="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                      className="min-w-0 flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
                     />
                     <button
                       onClick={handleSaveName}
@@ -233,10 +240,10 @@ const Settings = () => {
                 </div>
 
                 <div>
-                  <label className="block text-body-sm font-semibold text-gray-700 mb-2">
+                  <label htmlFor="settings-field-1" className="block text-body-sm font-semibold text-gray-700 mb-2">
                     Email Address
                   </label>
-                  <input
+                  <input id="settings-field-1"
                     type="email"
                     value={user?.email || ''}
                     disabled
@@ -263,10 +270,10 @@ const Settings = () => {
                 </div>
 
                 <div>
-                  <label className="block text-body-sm font-semibold text-gray-700 mb-2">
+                  <label htmlFor="settings-field-2" className="block text-body-sm font-semibold text-gray-700 mb-2">
                     Member Since
                   </label>
-                  <input
+                  <input id="settings-field-2"
                     type="text"
                     value={user?.createdAt ? new Date(user.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : 'N/A'}
                     disabled
@@ -291,7 +298,7 @@ const Settings = () => {
                       <p className="text-caption text-gray-600 mt-1">Change your password regularly to keep your account secure</p>
                     </div>
                     <button
-                      onClick={() => setShowPasswordModal(true)}
+                      onClick={() => {setModalError('');setShowPasswordModal(true);}}
                       className="btn-secondary"
                     >
                       Change Password
@@ -339,6 +346,7 @@ const Settings = () => {
                     <p className="text-caption text-gray-600 mt-1">Receive updates about your conversions and account</p>
                   </div>
                   <button
+                    disabled={Boolean(pendingPreference)} role="switch" aria-label="Email notifications" aria-checked={Boolean(preferences.emailNotifications)}
                     onClick={() => handlePreferenceChange('emailNotifications')}
                     className="focus:outline-none"
                   >
@@ -356,6 +364,7 @@ const Settings = () => {
                     <p className="text-caption text-gray-600 mt-1">Receive news about new features and special offers</p>
                   </div>
                   <button
+                    role="switch" aria-label="Marketing emails" aria-checked={Boolean(preferences.marketingEmails)}
                     onClick={() => handlePreferenceChange('marketingEmails')}
                     className="focus:outline-none"
                   >
@@ -395,7 +404,7 @@ const Settings = () => {
                       </ul>
                     </div>
                     <button
-                      onClick={handleCancelSubscription}
+                      onClick={()=>{setModalError('');setShowCancelModal(true);}}
                       disabled={loading}
                       className="btn-secondary"
                     >
@@ -451,7 +460,7 @@ const Settings = () => {
                   Once you delete your account, there is no going back. Please be certain.
                 </p>
                 <button
-                  onClick={() => setShowDeleteModal(true)}
+                  onClick={() => {setModalError('');setShowDeleteModal(true);}}
                   className="px-6 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-semibold"
                 >
                   Delete Account
@@ -462,11 +471,14 @@ const Settings = () => {
         </div>
       </div>
 
+      {showCancelModal&&<Modal label="Cancel subscription" onClose={()=>setShowCancelModal(false)} busy={loading} className="confirmation-modal"><div className="p-6"><h2 className="text-xl font-semibold">Cancel your subscription?</h2>{modalError&&<p role="alert" className="upload-error">{modalError}</p>}<p className="text-sm text-gray-600 mt-3">Your premium access will continue until the end of the current billing period.</p><div className="flex flex-wrap justify-end gap-3 mt-6"><button className="btn-secondary" disabled={loading} onClick={()=>setShowCancelModal(false)}>Keep subscription</button><button className="btn-primary" disabled={loading} onClick={handleCancelSubscription}>{loading?'Cancelling...':'Confirm cancellation'}</button></div></div></Modal>}
       {/* Password Change Modal */}
       {showPasswordModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 relative">
+        <Modal label="Change password" onClose={()=>setShowPasswordModal(false)} busy={loading} className="settings-modal">
+          <div className="bg-white p-6 relative">
             <button
+              aria-label="Close change password"
+              disabled={loading}
               onClick={() => setShowPasswordModal(false)}
               className="absolute top-4 right-4 text-gray-400 hover:text-gray-600"
             >
@@ -474,12 +486,14 @@ const Settings = () => {
             </button>
 
             <h3 className="text-xl font-bold mb-4">Change Password</h3>
+            {modalError&&<p role="alert" className="upload-error mb-4">{modalError}</p>}
 
             <form onSubmit={handlePasswordChange} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Current Password</label>
-                <input
+                <label htmlFor="settings-field-3" className="block text-sm font-medium text-gray-700 mb-1">Current Password</label>
+                <input id="settings-field-3"
                   type="password"
+                  autoComplete="current-password"
                   value={passwordData.currentPassword}
                   onChange={(e) => setPasswordData({ ...passwordData, currentPassword: e.target.value })}
                   className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary focus:outline-none"
@@ -488,8 +502,8 @@ const Settings = () => {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">New Password</label>
-                <input
+                <label htmlFor="settings-field-4" className="block text-sm font-medium text-gray-700 mb-1">New Password</label>
+                <input id="settings-field-4"
                   type="password"
                   value={passwordData.newPassword}
                   onChange={(e) => setPasswordData({ ...passwordData, newPassword: e.target.value })}
@@ -500,8 +514,8 @@ const Settings = () => {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Confirm New Password</label>
-                <input
+                <label htmlFor="settings-field-5" className="block text-sm font-medium text-gray-700 mb-1">Confirm New Password</label>
+                <input id="settings-field-5"
                   type="password"
                   value={passwordData.confirmPassword}
                   onChange={(e) => setPasswordData({ ...passwordData, confirmPassword: e.target.value })}
@@ -528,14 +542,16 @@ const Settings = () => {
               </div>
             </form>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* Delete Account Modal */}
       {showDeleteModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 relative">
+        <Modal label="Delete account" onClose={()=>setShowDeleteModal(false)} busy={loading} className="settings-modal">
+          <div className="bg-white p-6 relative">
             <button
+              aria-label="Close delete account"
+              disabled={loading}
               onClick={() => setShowDeleteModal(false)}
               className="absolute top-4 right-4 text-gray-400 hover:text-gray-600"
             >
@@ -545,6 +561,7 @@ const Settings = () => {
             <div className="flex items-center gap-3 mb-4 text-red-600">
               <FiAlertCircle className="w-8 h-8" />
               <h3 className="text-xl font-bold">Delete Account</h3>
+              {modalError&&<p role="alert" className="upload-error">{modalError}</p>}
             </div>
 
             <p className="text-gray-600 mb-6">
@@ -554,8 +571,8 @@ const Settings = () => {
 
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-                <input
+                <label htmlFor="settings-field-6" className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+                <input id="settings-field-6"
                   type="password"
                   value={deletePassword}
                   onChange={(e) => setDeletePassword(e.target.value)}
@@ -581,7 +598,7 @@ const Settings = () => {
               </div>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );
