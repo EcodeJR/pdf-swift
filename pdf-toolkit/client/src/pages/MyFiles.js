@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { userAPI, conversionAPI } from '../services/api';
+import { userAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { downloadFile } from '../services/downloads';
 import VideoAdModal from '../components/VideoAdModal';
 import { FiDownload, FiTrash2, FiFileText, FiFolder, FiArrowRight, FiFilter, FiClock, FiCloud } from 'react-icons/fi';
 import { GridPattern } from '../components/GridPattern';
@@ -54,7 +55,7 @@ const MyFiles = () => {
       setShowAdModal(true);
     } else {
       // Premium users download directly
-      window.location.href = conversionAPI.downloadFile(file.outputFileName);
+      downloadFile(file.downloadUrl, file.outputFileName).catch(error=>toast.error(error.message));
     }
   };
 
@@ -218,7 +219,7 @@ const MyFiles = () => {
             // Don't close modal here - let VideoAdModal handle it after download
             toast.success('Starting download...');
           }}
-          downloadUrl={conversionAPI.downloadFile(selectedFile.outputFileName)}
+          downloadUrl={selectedFile.downloadUrl}
           fileName={selectedFile.outputFileName}
           adDuration={10}
         />

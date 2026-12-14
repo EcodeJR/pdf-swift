@@ -19,6 +19,10 @@ const protect = async (req, res, next) => {
         return res.status(401).json({ message: 'User not found' });
       }
 
+      if ((decoded.tokenVersion || 0) !== (req.user.tokenVersion || 0)) return res.status(401).json({message:'Please sign in again'});
+      if (req.user.isPremium && req.user.premiumExpiresAt && req.user.premiumExpiresAt <= new Date()) {
+        req.user.isPremium = false; req.user.subscriptionStatus = 'expired'; await req.user.save();
+      }
       next();
     } catch (error) {
       console.error(error);
@@ -40,8 +44,10 @@ const optionalAuth = async (req, res, next) => {
       token = req.headers.authorization.split(' ')[1];
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
       req.user = await User.findById(decoded.userId).select('-password');
+      if (!req.user || (decoded.tokenVersion || 0) !== (req.user.tokenVersion || 0)) return res.status(401).json({message:'Please sign in again'});
+      if (req.user.isPremium && req.user.premiumExpiresAt && req.user.premiumExpiresAt <= new Date()) { req.user.isPremium = false; req.user.subscriptionStatus = 'expired'; await req.user.save(); }
     } catch (error) {
-      console.error('Optional auth failed:', error.message);
+      return res.status(401).json({message:'Please sign in again'});
     }
   }
 

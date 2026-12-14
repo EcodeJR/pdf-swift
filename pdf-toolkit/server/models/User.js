@@ -21,6 +21,10 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  tokenVersion: { type: Number, default: 0 },
+  premiumExpiresAt: { type: Date, default: null },
+  ocrUsed: { type: Number, default: 0 },
+  ocrResetTime: { type: Date, default: Date.now },
   flutterwaveCustomerId: {
     type: String,
     default: null

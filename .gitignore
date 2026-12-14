@@ -1,0 +1,5 @@
+.venv/
+test-results/
+/pdf-toolkit/client/public/pdfjs-assets/
+/pdf-toolkit/client/public/pdf.preview.worker.min.mjs
+__pycache__/

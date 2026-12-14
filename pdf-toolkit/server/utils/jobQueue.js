@@ -2,44 +2,34 @@ const Queue = require('bull');
 const redisClient = require('../config/redis');
 
 // Create job queues for different conversion types
-const conversionQueue = new Queue('pdf-conversions', {
-    redis: {
-        host: process.env.REDIS_HOST || 'localhost',
-        port: process.env.REDIS_PORT || 6379,
-        password: process.env.REDIS_PASSWORD || undefined,
-        maxRetriesPerRequest: null,
-        enableReadyCheck: false,
-    },
+const disabledQueue = () => ({ client: { status: 'end' }, on() {}, async close() {} });
+const enabled = process.env.REDIS_ENABLED !== 'false';
+const conversionQueue = enabled ? new Queue('pdf-conversions', {
+    redis: { ...redisClient.options, lazyConnect: false, maxRetriesPerRequest: null, enableReadyCheck: false },
     defaultJobOptions: {
         attempts: 3,
         backoff: {
             type: 'exponential',
             delay: 2000,
         },
-        removeOnComplete: false,
-        removeOnFail: false,
+        removeOnComplete: { age: 3600, count: 1000 },
+        removeOnFail: { age: 86400, count: 1000 },
     },
-});
+}) : disabledQueue();
 
 // OCR queue for text extraction
-const ocrQueue = new Queue('ocr-processing', {
-    redis: {
-        host: process.env.REDIS_HOST || 'localhost',
-        port: process.env.REDIS_PORT || 6379,
-        password: process.env.REDIS_PASSWORD || undefined,
-        maxRetriesPerRequest: null,
-        enableReadyCheck: false,
-    },
+const ocrQueue = enabled ? new Queue('ocr-processing', {
+    redis: { ...redisClient.options, lazyConnect: false, maxRetriesPerRequest: null, enableReadyCheck: false },
     defaultJobOptions: {
         attempts: 2,
         backoff: {
             type: 'exponential',
             delay: 3000,
         },
-        removeOnComplete: false,
-        removeOnFail: false,
+        removeOnComplete: { age: 3600, count: 1000 },
+        removeOnFail: { age: 86400, count: 1000 },
     },
-});
+}) : disabledQueue();
 
 // Queue event handlers
 conversionQueue.on('error', (error) => {
@@ -74,13 +64,9 @@ const addConversionJob = async (jobData, priority = 'normal') => {
         low: 3,    // Free users
     };
 
-    // Set timeout based on file size
-    const fileSize = jobData.fileSize || 0;
-    const timeout = Math.max(60000, Math.min(fileSize / 1000, 600000)); // 1-10 minutes
-
     const job = await conversionQueue.add(jobData, {
         priority: priorityMap[priority] || 2,
-        timeout,
+
         jobId: jobData.jobId,
     });
 
@@ -97,7 +83,7 @@ const addOcrJob = async (jobData, priority = 'normal') => {
 
     const job = await ocrQueue.add(jobData, {
         priority: priorityMap[priority] || 2,
-        timeout: 300000, // 5 minutes for OCR
+
         jobId: jobData.jobId,
     });
 
@@ -134,6 +120,7 @@ const getJobStatus = async (jobId, queueType = 'conversion') => {
 
 // Clean completed jobs older than 1 hour
 const cleanOldJobs = async () => {
+    if (!enabled) return;
     const oneHour = 60 * 60 * 1000;
 
     await conversionQueue.clean(oneHour, 'completed');

@@ -1,3 +1,5 @@
+import {useAuth} from '../context/AuthContext';
+import {useCapabilities} from '../context/CapabilitiesContext';
 import React, { useCallback } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { FiUploadCloud, FiX, FiFile } from 'react-icons/fi';
@@ -10,6 +12,10 @@ const FileUploader = ({
   selectedFiles,
   onRemoveFile 
 }) => {
+  const {user}=useAuth();
+  const capabilities=useCapabilities();
+  maxSize=(user?.isPremium?capabilities.premium:capabilities.free).maxFileBytes;
+  maxFiles=Math.min(maxFiles,(user?.isPremium?capabilities.premium:capabilities.free).maxFiles);
   const onDrop = useCallback((accepted, rejected) => {
     if (rejected.length > 0) {
       const error = rejected[0].errors[0];
@@ -21,6 +27,7 @@ const FileUploader = ({
       return;
     }
     
+    if(accepted.reduce((n,f)=>n+f.size,0)>maxSize){alert('The combined upload exceeds your plan size limit');return;}
     if (accepted.length > 0) {
       onFilesSelect(accepted);
     }

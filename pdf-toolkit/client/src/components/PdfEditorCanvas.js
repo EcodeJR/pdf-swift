@@ -1,3 +1,4 @@
+import {pdfWorkerUrl,pdfOptions} from '../lib/pdfConfig';
 import React, { useEffect, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import {
@@ -35,12 +36,11 @@ import {
   FiAlignRight
 } from 'react-icons/fi';
 import api from '../services/api';
+import { groupTextItems, textGlyphs } from '../lib/editorLayout';
+import { draftKey, saveDraft, loadDraft, deleteDraft } from '../services/editorDrafts';
 
 // Use the bundled local worker so the app does not depend on CDN fetches.
-pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.min.mjs',
-  import.meta.url
-).toString();
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 const FabricCanvas = FabricCanvasClass;
 const FabricIText = FabricITextClass;
@@ -51,14 +51,7 @@ const FabricPath = FabricPathClass;
 const FabricImage = FabricImageClass;
 const FabricTextbox = FabricTextboxClass;
 
-const FONT_FAMILIES = [
-  { label: 'Helvetica', value: 'Helvetica' },
-  { label: 'Arial', value: 'Arial' },
-  { label: 'Times New Roman', value: 'Times New Roman' },
-  { label: 'Georgia', value: 'Georgia' },
-  { label: 'Courier New', value: 'Courier New' },
-  { label: 'Verdana', value: 'Verdana' }
-];
+const FONT_FAMILIES = [{label:'Noto Sans',value:'Noto Sans'}];
 
 const TEXT_TYPES = new Set(['i-text', 'textbox', 'text']);
 
@@ -75,8 +68,8 @@ const getScaledDimension = (object, axis) => {
 // Used as a secondary fallback when PDF.js style objects don't carry these.
 const parseFontVariant = (fontName) => {
   const name = String(fontName || '');
-  const isBold = /bold/i.test(name) || /\-B(d|old)?$/i.test(name) || /MT-Bold/i.test(name) || /Black$/i.test(name) || /Heavy$/i.test(name) || /Demi/i.test(name) || /SemiBold/i.test(name) || /ExtraBold/i.test(name);
-  const isItalic = /italic/i.test(name) || /oblique/i.test(name) || /\-It(a|al)?$/i.test(name) || /\-Slanted/i.test(name);
+  const isBold = /bold/i.test(name) || /-B(d|old)?$/i.test(name) || /MT-Bold/i.test(name) || /Black$/i.test(name) || /Heavy$/i.test(name) || /Demi/i.test(name) || /SemiBold/i.test(name) || /ExtraBold/i.test(name);
+  const isItalic = /italic/i.test(name) || /oblique/i.test(name) || /-It(a|al)?$/i.test(name) || /-Slanted/i.test(name);
   return {
     fontWeight: isBold ? 'bold' : 'normal',
     fontStyle: isItalic ? 'italic' : 'normal'
@@ -86,53 +79,8 @@ const parseFontVariant = (fontName) => {
 // ─── PDF → Web font mapping ───────────────────────────────────────────────────
 // Maps PostScript/PDF font family names to web-safe equivalents.
 // Add new entries here when you see console warnings about unmapped fonts.
-const PDF_FONT_MAP = [
-  // Helvetica / Arial family
-  { test: /helvetica/i, web: 'Arial' },
-  { test: /arial/i, web: 'Arial' },
-  { test: /calibri/i, web: 'Arial' },
-  { test: /futura/i, web: 'Arial' },
-  { test: /gill.?sans/i, web: 'Arial' },
-  { test: /trebuchet/i, web: 'Trebuchet MS' },
-  { test: /verdana/i, web: 'Verdana' },
-  { test: /tahoma/i, web: 'Tahoma' },
-  { test: /impact/i, web: 'Impact' },
-  { test: /myriad/i, web: 'Arial' },
-  { test: /optima/i, web: 'Arial' },
-  { test: /franklin.?gothic/i, web: 'Arial' },
-  // Times / Serif family
-  { test: /times.?new.?roman/i, web: 'Times New Roman' },
-  { test: /timesnewroman/i, web: 'Times New Roman' },
-  { test: /times.?roman/i, web: 'Times New Roman' },
-  { test: /times/i, web: 'Times New Roman' },
-  { test: /garamond/i, web: 'Georgia' },
-  { test: /georgia/i, web: 'Georgia' },
-  { test: /palatino/i, web: 'Georgia' },
-  { test: /book.?antiqua/i, web: 'Georgia' },
-  { test: /cambria/i, web: 'Georgia' },
-  { test: /constantia/i, web: 'Georgia' },
-  { test: /minion/i, web: 'Georgia' },
-  { test: /caslon/i, web: 'Georgia' },
-  { test: /bookman/i, web: 'Georgia' },
-  // Courier / Monospace family
-  { test: /courier.?new/i, web: 'Courier New' },
-  { test: /courier/i, web: 'Courier New' },
-  { test: /lucida.?console/i, web: 'Courier New' },
-  { test: /consolas/i, web: 'Courier New' },
-  { test: /monaco/i, web: 'Courier New' },
-  { test: /andale.?mono/i, web: 'Courier New' },
-];
-
-const mapPdfFontToWebFont = (fontFamily) => {
-  const input = String(fontFamily || '').trim();
-  if (!input) return 'Arial';
-  for (const entry of PDF_FONT_MAP) {
-    if (entry.test.test(input)) return entry.web;
-  }
-  // Log unmapped fonts so the table can be expanded
-  console.warn(`[FontMap] Unmapped PDF font: "${input}" — falling back to Arial`);
-  return 'Arial';
-};
+// A bundled font gives the browser and PDF exporter identical glyph metrics.
+const mapPdfFontToWebFont = () => 'Noto Sans';
 
 const extractCanvasSnapshot = (canvas, currentPage, pageMeta = {}) => {
   if (!canvas) {
@@ -141,20 +89,26 @@ const extractCanvasSnapshot = (canvas, currentPage, pageMeta = {}) => {
 
   const objects = canvas
     .getObjects()
-    .filter((object) => object && object.source !== 'background')
+    .filter((object) => object && !['background','mask'].includes(object.source))
     .map((object) => {
+      const matrix = object.group && ['activeSelection','activeselection'].includes(object.group.type) ? object.calcTransformMatrix() : null;
+      const decomposition = matrix ? pdfjsLib.Util.singularValueDecompose2dScale(matrix) : null;
+      const center = matrix ? {x:matrix[4],y:matrix[5]} : null;
+      const rotation = matrix ? Math.atan2(matrix[1],matrix[0])*180/Math.PI : Number(object.angle ?? 0);
+      const scaleX = decomposition ? decomposition[0] : Number(object.scaleX ?? 1);
+      const scaleY = decomposition ? decomposition[1] : Number(object.scaleY ?? 1);
+      const rad=rotation*Math.PI/180;
+      const left=center ? center.x-Math.cos(rad)*object.width*scaleX/2+Math.sin(rad)*object.height*scaleY/2 : Number(object.left ?? 0);
+      const top=center ? center.y-Math.sin(rad)*object.width*scaleX/2-Math.cos(rad)*object.height*scaleY/2 : Number(object.top ?? 0);
       const base = {
         id: object.id || `${object.type}-${Date.now()}`,
         type: object.type,
         source: object.source || 'new',
         deleted: Boolean(object.deleted),
         visible: object.visible !== false,
-        left: Number(object.left ?? 0),
-        top: Number(object.top ?? 0),
-        angle: Number(object.angle ?? 0),
-        scaleX: Number(object.scaleX ?? 1),
-        scaleY: Number(object.scaleY ?? 1),
-        opacity: Number(object.opacity ?? 1)
+        left, top, angle:rotation, scaleX, scaleY,
+        opacity: Number(object.source === 'pdf' ? (object.contentOpacity ?? 1) : (object.opacity ?? 1)),
+        modified: Boolean(object.modified)
       };
 
       if (TEXT_TYPES.has(object.type)) {
@@ -178,6 +132,10 @@ const extractCanvasSnapshot = (canvas, currentPage, pageMeta = {}) => {
           originalTop: Number(object.originalTop ?? object.top ?? 0),
           originalWidth: Number(object.originalWidth ?? getScaledDimension(object, 'width')),
           originalHeight: Number(object.originalHeight ?? getScaledDimension(object, 'height')),
+          originalFontFamily: object.originalFontFamily || object.fontFamily || 'Noto Sans',
+          originalFontWeight: object.originalFontWeight || object.fontWeight || 'normal',
+          originalFontStyle: object.originalFontStyle || object.fontStyle || 'normal',
+          originalPdfFontName: object.originalPdfFontName || object.pdfFontName || '',
           pdfLeft,
           pdfBaselineY,
           pdfTop,
@@ -194,7 +152,10 @@ const extractCanvasSnapshot = (canvas, currentPage, pageMeta = {}) => {
           underline: Boolean(object.underline),
           textAlign: object.textAlign || 'left',
           lineHeight: Number(object.lineHeight ?? 1.16),
-          dirty: Boolean(object.dirty)
+          modified: Boolean(object.modified),
+          originalRegions: object.originalRegions,
+          styles: JSON.parse(JSON.stringify(object.styles || {})),
+          glyphs: textGlyphs(object)
         };
       }
 
@@ -204,8 +165,8 @@ const extractCanvasSnapshot = (canvas, currentPage, pageMeta = {}) => {
           src: object.sourceUrl || object.src || object.getSrc?.() || '',
           originalWidth: Number(object.originalWidth ?? getScaledDimension(object, 'width')),
           originalHeight: Number(object.originalHeight ?? getScaledDimension(object, 'height')),
-          width: getScaledDimension(object, 'width'),
-          height: getScaledDimension(object, 'height'),
+          width: Number(object.width || 0),
+          height: Number(object.height || 0),
           sourceUrl: object.sourceUrl || object.src || object.getSrc?.() || ''
         };
       }
@@ -213,8 +174,8 @@ const extractCanvasSnapshot = (canvas, currentPage, pageMeta = {}) => {
       if (object.type === 'rect') {
         return {
           ...base,
-          width: getScaledDimension(object, 'width'),
-          height: getScaledDimension(object, 'height'),
+          width: Number(object.width || 0),
+          height: Number(object.height || 0),
           fill: object.fill || 'rgba(0,0,0,0)',
           stroke: object.stroke || undefined,
           strokeWidth: Number(object.strokeWidth ?? 0),
@@ -227,8 +188,8 @@ const extractCanvasSnapshot = (canvas, currentPage, pageMeta = {}) => {
         return {
           ...base,
           radius: Number(object.radius ?? 0),
-          width: getScaledDimension(object, 'width'),
-          height: getScaledDimension(object, 'height'),
+          width: Number(object.width || 0),
+          height: Number(object.height || 0),
           fill: object.fill || 'rgba(0,0,0,0)',
           stroke: object.stroke || undefined,
           strokeWidth: Number(object.strokeWidth ?? 0)
@@ -266,122 +227,13 @@ const extractCanvasSnapshot = (canvas, currentPage, pageMeta = {}) => {
     pageHeight: Number(pageMeta.pageHeight ?? canvas.getHeight()),
     renderScale: Number(pageMeta.renderScale ?? 1),
     backgroundDataUrl: pageMeta.backgroundDataUrl || null,
+    viewportTransform: pageMeta.viewportTransform,
     objects
   };
 };
 
-const createCanvasImage = async (url) => {
-  if (!url) {
-    console.log(`[DEBUG] createCanvasImage: url is empty, returning null`);
-    return null;
-  }
-
-  console.log(`[DEBUG] createCanvasImage: Starting with URL length=${url.length}`);
-  const isDataUrl = url.startsWith('data:');
-  console.log(`[DEBUG] createCanvasImage: isDataUrl=${isDataUrl}`);
-
-  // Try FabricImage.fromURL first (works for both data URLs and regular URLs)
-  if (FabricImage?.fromURL) {
-    try {
-      console.log(`[DEBUG] createCanvasImage: Using FabricImage.fromURL`);
-      const image = await Promise.race([
-        FabricImage.fromURL(url, { crossOrigin: isDataUrl ? undefined : 'anonymous' }),
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('FabricImage.fromURL timeout after 10s')), 10000)
-        )
-      ]);
-      console.log(`[DEBUG] createCanvasImage: FabricImage.fromURL succeeded, image size: ${image?.width}x${image?.height}`);
-      return image;
-    } catch (err) {
-      console.error(`[DEBUG] createCanvasImage: FabricImage.fromURL failed:`, err);
-      // Continue to callback approach
-      // For data URLs, try loading via HTMLImage first for reliability
-      if (isDataUrl && typeof Image !== 'undefined') {
-        try {
-          console.log(`[DEBUG] createCanvasImage: Trying HTMLImage approach for data URL`);
-          const htmlImg = await new Promise((resolve, reject) => {
-            const img = new Image();
-            const timeout = setTimeout(() => {
-              reject(new Error('HTMLImage load timeout'));
-            }, 10000);
-            img.onload = () => {
-              clearTimeout(timeout);
-              console.log(`[DEBUG] createCanvasImage: HTMLImage loaded, size=${img.width}x${img.height}`);
-              resolve(img);
-            };
-            img.onerror = (e) => {
-              clearTimeout(timeout);
-              reject(new Error(`HTMLImage failed: ${e}`));
-            };
-            img.src = url;
-          });
-          // Now create a FabricImage from HTMLImage element
-          console.log(`[DEBUG] createCanvasImage: Creating FabricImage from HTMLImage`);
-          const fabricImage = new FabricImage(htmlImg, {
-            crossOrigin: 'anonymous'
-          });
-          console.log(`[DEBUG] createCanvasImage: FabricImage created from HTMLImage, size=${fabricImage?.width}x${fabricImage?.height}`);
-          return fabricImage;
-        } catch (htmlImgErr) {
-          console.error(`[DEBUG] createCanvasImage: HTMLImage approach failed:`, htmlImgErr);
-          // Fall through to callback approach
-        }
-      }
-    }
-  }
-
-  // Fallback: use Promise-based callback approach
-  console.log(`[DEBUG] createCanvasImage: Using Promise-based callback approach`);
-  return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      reject(new Error('Fabric image loader timeout (Promise callback)'));
-    }, 10000);
-
-    if (FabricImage && typeof FabricImage.fromURL === 'function') {
-      try {
-        FabricImage.fromURL(url, (image) => {
-          clearTimeout(timeout);
-          console.log(`[DEBUG] createCanvasImage: Callback resolved with image ${image?.width}x${image?.height}`);
-          resolve(image);
-        }, { crossOrigin: isDataUrl ? undefined : 'anonymous' });
-      } catch (err) {
-        clearTimeout(timeout);
-        console.error(`[DEBUG] createCanvasImage: Callback threw error:`, err);
-        reject(err);
-      }
-      return;
-    }
-    clearTimeout(timeout);
-    reject(new Error('Fabric image loader is not available'));
-  });
-};
-
-const isValidRenderedDataUrl = (value) =>
-  typeof value === 'string' && value.startsWith('data:image/') && value.length > 1000;
-
-const isBlankCanvas = (renderContext, width, height) => {
-  // Sample multiple points to detect if canvas is mostly blank (mostly white or black)
-  const samples = [];
-  const sampleCount = 20;
-  for (let i = 0; i < sampleCount; i++) {
-    const x = Math.floor(Math.random() * width);
-    const y = Math.floor(Math.random() * height);
-    const pix = renderContext.getImageData(x, y, 1, 1);
-    samples.push(pix.data[0]); // Just check red channel
-  }
-
-  // Count how many pixels are "white-ish" (>240) or "black-ish" (<15)
-  const whiteishCount = samples.filter(v => v > 240).length;
-  const blackishCount = samples.filter(v => v < 15).length;
-  const colorfulCount = samples.filter(v => v >= 15 && v <= 240).length;
-
-  // Require a stricter threshold to consider canvas blank to avoid false positives
-  // If >90% of samples are white/black AND <3% have actual color, it's blank
-  const isEffectivelyBlank = (whiteishCount + blackishCount) / sampleCount > 0.9 && colorfulCount / sampleCount < 0.03;
-
-  console.log(`[DEBUG] isBlankCanvas: whiteish=${whiteishCount}, blackish=${blackishCount}, colorful=${colorfulCount}, effectivelyBlank=${isEffectivelyBlank}`);
-  return isEffectivelyBlank;
-};
+const createCanvasImage = url => FabricImage.fromURL(url, {crossOrigin:url.startsWith('data:')?undefined:'anonymous'});
+const isValidRenderedDataUrl = value => typeof value === 'string' && value.startsWith('data:image/');
 
 const getSafeRenderScale = (page, preferredScale = 1.5) => {
   const baseViewport = page.getViewport({ scale: 1 });
@@ -416,7 +268,8 @@ const createFabricObjectFromSerialized = async (item) => {
       fontSize: Number(item.fontSize ?? 16),
       fontFamily: item.fontFamily || 'Helvetica',
       fill: item.fill || '#111827',
-      backgroundColor: item.source === 'pdf' ? '#ffffff' : undefined,
+      backgroundColor: undefined,
+      styles: item.styles || {},
       fontWeight: item.fontWeight || 'normal',
       fontStyle: item.fontStyle || 'normal',
       underline: Boolean(item.underline),
@@ -438,21 +291,30 @@ const createFabricObjectFromSerialized = async (item) => {
       source: item.source || 'new',
       deleted: Boolean(item.deleted),
       visible: item.visible !== false,
-      dirty: Boolean(item.dirty)
+      modified: Boolean(item.modified)
     });
 
+    text.modified = Boolean(item.modified);
+    text.originalRegions = item.originalRegions;
+    text.contentOpacity = Number(item.opacity ?? 1);
+    if (item.source === 'pdf' && !item.modified) text.set('opacity', 0);
     text.id = item.id || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
     text.originalText = item.originalText || item.text || '';
     text.originalLeft = Number(item.originalLeft ?? item.left ?? 0);
     text.originalTop = Number(item.originalTop ?? item.top ?? 0);
     text.originalWidth = Number(item.originalWidth ?? item.width ?? text.width ?? 0);
     text.originalHeight = Number(item.originalHeight ?? item.height ?? text.height ?? 0);
+    text.originalFontFamily = item.originalFontFamily || item.fontFamily || 'Helvetica';
+    text.originalFontWeight = item.originalFontWeight || item.fontWeight || 'normal';
+    text.originalFontStyle = item.originalFontStyle || item.fontStyle || 'normal';
+    text.originalPdfFontName = item.originalPdfFontName || item.pdfFontName || '';
     text.pdfLeft = Number(item.pdfLeft ?? item.left ?? 0);
     text.pdfBaselineY = Number(item.pdfBaselineY ?? item.top ?? 0);
     text.pdfTop = Number(item.pdfTop ?? item.top ?? 0);
     text.pdfWidth = Number(item.pdfWidth ?? item.width ?? text.width ?? 0);
     text.pdfHeight = Number(item.pdfHeight ?? item.height ?? text.height ?? 0);
     text.pdfFontSize = Number(item.pdfFontSize ?? item.fontSize ?? text.fontSize ?? 16);
+    text.pdfFontName = item.pdfFontName || item.originalPdfFontName || '';
     return text;
   }
 
@@ -590,6 +452,16 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
 
   const [numPages, setNumPages] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
+  const currentPageRef = useRef(1);
+  const actionsRef = useRef({});
+  const draftIdRef = useRef(null);
+  const draftTimerRef = useRef(null);
+  const hasChangesRef = useRef(false);
+  const [draftStatus, setDraftStatus] = useState('');
+  const [saveError, setSaveError] = useState(null);
+  const [zoom, setZoom] = useState(1);
+  const zoomRef = useRef(1);
+  zoomRef.current = zoom;
   const [loading, setLoading] = useState(true);
   const [loadingMessage, setLoadingMessage] = useState('Preparing PDF...');
   const [saving, setSaving] = useState(false);
@@ -597,7 +469,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
   const [selectedType, setSelectedType] = useState(null);
   const [textStyle, setTextStyle] = useState({
     fontSize: 18,
-    fontFamily: 'Helvetica',
+    fontFamily: 'Noto Sans',
     fill: '#111827',
     fontWeight: 'normal',
     fontStyle: 'normal',
@@ -630,7 +502,21 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
     }
   };
 
+  const scheduleDraft = () => {
+    clearTimeout(draftTimerRef.current);
+    if (!draftIdRef.current || !hasChangesRef.current) return;
+    setDraftStatus('Saving draft...');
+    draftTimerRef.current = setTimeout(async () => {
+      draftTimerRef.current = null;
+      try {
+        await saveDraft({key:draftIdRef.current,file,pages:Array.from(pageStateRef.current.values()).map(({backgroundDataUrl,...page})=>page)});
+        setDraftStatus('Draft saved on this device for 24 hours');
+      } catch { setDraftStatus('Draft could not be saved. Download your edits before leaving.'); }
+    }, 400);
+  };
+
   const pushHistory = () => {
+    const currentPage = currentPageRef.current;
     const canvas = fabricCanvasRef.current;
     if (!canvas || suppressHistoryRef.current || isLoadingPageRef.current) {
       return;
@@ -641,7 +527,12 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
 
     const existing = historyRef.current.get(currentPage) || { stack: [], index: -1 };
     const stack = existing.stack.slice(0, existing.index + 1);
+    const last = stack[stack.length-1];
+    if (last && JSON.stringify(last.objects) === JSON.stringify(snapshot.objects)) return;
     stack.push(snapshot);
+    pageStateRef.current.set(currentPage, snapshot);
+    hasChangesRef.current = true;
+    scheduleDraft();
 
     while (stack.length > 30) {
       stack.shift();
@@ -656,14 +547,19 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
   const getCurrentPageSerialized = () => {
     const canvas = fabricCanvasRef.current;
     if (!canvas) return null;
-    return extractCanvasSnapshot(canvas, currentPage, pageCacheRef.current.get(currentPage) || {});
+    return extractCanvasSnapshot(canvas, currentPageRef.current, pageCacheRef.current.get(currentPageRef.current) || {});
   };
 
   const restoreSnapshot = async (snapshot) => {
     const canvas = fabricCanvasRef.current;
     if (!canvas || !snapshot) return;
+    if (!snapshot.backgroundDataUrl) {
+      const cached = pageCacheRef.current.get(snapshot.pageNumber);
+      if (cached?.backgroundDataUrl) snapshot = {...snapshot,backgroundDataUrl:cached.backgroundDataUrl};
+      else { await loadPageFromPdf(snapshot.pageNumber); return; }
+    }
 
-    console.log(`[DEBUG] Restoring snapshot for page ${snapshot.pageNumber}: dims=${snapshot.pageWidth}x${snapshot.pageHeight}, hasBackground=${!!snapshot.backgroundDataUrl}, objects=${snapshot.objects?.length || 0}`);
+
 
     suppressHistoryRef.current = true;
     isLoadingPageRef.current = true;
@@ -676,10 +572,10 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
 
     if (snapshot.backgroundDataUrl) {
       try {
-        console.log(`[DEBUG] Creating background image from data URL (length ${snapshot.backgroundDataUrl.length})`);
+
         const background = await createCanvasImage(snapshot.backgroundDataUrl);
         if (background) {
-          console.log(`[DEBUG] Background image created successfully. Original size: ${background.width}x${background.height}`);
+
           const bgWidth = Math.max(1, Number(background.width || 1));
           const bgHeight = Math.max(1, Number(background.height || 1));
           const targetWidth = Number(snapshot.pageWidth || 612);
@@ -700,13 +596,13 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
             source: 'background'
           });
 
-          console.log(`[DEBUG] Background scaled to ${targetWidth}x${targetHeight}, result size: ${background.width * background.scaleX}x${background.height * background.scaleY}`);
+
 
           canvas.backgroundImage = background;
-          console.log(`[DEBUG] Background applied as canvas.backgroundImage`);
+
 
           // Verify the background is actually visible
-          console.log(`[DEBUG] Canvas background image state: visible=${background?.visible}, opacity=${background?.opacity}, scaleX=${background?.scaleX}, scaleY=${background?.scaleY}, width=${background?.width}, height=${background?.height}`);
+
         } else {
           console.warn(`[DEBUG] createCanvasImage returned null for background`);
         }
@@ -714,13 +610,14 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
         console.error(`[DEBUG] Error creating background image:`, bgError);
       }
     } else {
-      console.log(`[DEBUG] No background data URL provided in snapshot`);
+
     }
 
     for (const item of snapshot.objects || []) {
       const object = await createFabricObjectFromSerialized(item);
       if (!object) continue;
       canvas.add(object);
+      if (item.source === 'pdf' && (item.modified || item.deleted)) addOriginalMasks(object);
       if (item.deleted || item.visible === false) {
         object.set({ visible: false, evented: false });
       }
@@ -730,23 +627,23 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
     }
 
     canvas.renderAll();
-    console.log(`[DEBUG] Canvas rendered. Objects on canvas: ${canvas.getObjects().length}`);
+
 
     // Force a re-render and wait a bit for background to finish rendering
     await new Promise(resolve => setTimeout(resolve, 100));
     canvas.renderAll();
-    console.log(`[DEBUG] Canvas re-rendered after background load`);
+
 
     // Log all objects on canvas for verification
     const objects = canvas.getObjects();
-    console.log(`[DEBUG] Canvas objects breakdown:`);
+
     objects.forEach((obj, i) => {
-      console.log(`  [${i}] type=${obj.type}, source=${obj.source}, visible=${obj.visible}, opacity=${obj.opacity}, size=${obj.width}x${obj.height}, pos=${obj.left},${obj.top}`);
+
     });
 
     // Check the actual canvas element
     const canvasEl = canvas.getElement();
-    console.log(`[DEBUG] Canvas element: ${canvasEl?.tagName}, width=${canvasEl?.width}, height=${canvasEl?.height}, CSS width=${canvasEl?.style.width}, CSS height=${canvasEl?.style.height}`);
+
 
     // Check if we can access the canvas context and see actual pixels
     if (canvasEl) {
@@ -761,11 +658,11 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
         samples.forEach(sample => {
           const imageData = ctx?.getImageData(sample.x, sample.y, 1, 1);
           if (imageData) {
-            console.log(`[DEBUG] Canvas pixel at ${sample.name}(${sample.x},${sample.y}): RGBA=${imageData.data[0]},${imageData.data[1]},${imageData.data[2]},${imageData.data[3]}`);
+
           }
         });
       } catch (e) {
-        console.log(`[DEBUG] Could not check canvas pixels:`, e);
+
       }
     }
 
@@ -776,15 +673,16 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
     isLoadingPageRef.current = false;
     suppressHistoryRef.current = false;
     syncSelection();
+    setLoading(false);
   };
 
   const loadPageFromPdf = async (pageNumber) => {
-    console.log(`[DEBUG] loadPageFromPdf: START for page ${pageNumber}`);
+
     const cached = pageCacheRef.current.get(pageNumber);
     if (cached) {
-      console.log(`[DEBUG] loadPageFromPdf: Found cached snapshot for page ${pageNumber}, calling restoreSnapshot`);
+
       await restoreSnapshot(cached);
-      console.log(`[DEBUG] loadPageFromPdf: Restored from cache, returning`);
+
       return;
     }
 
@@ -807,12 +705,12 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
       let backgroundDataUrl = null;
       try {
         const retryScales = [safeScale, 1, 0.75, 0.5].filter((value, index, arr) => value > 0 && arr.indexOf(value) === index);
-        console.log(`[DEBUG] Page ${pageNumber}: Attempting render with scales [${retryScales.join(", ")}]`);
+
 
         for (const attemptScale of retryScales) {
-          console.log(`[DEBUG] Page ${pageNumber}: Render attempt at scale ${attemptScale}`);
+
           viewport = page.getViewport({ scale: attemptScale });
-          console.log(`[DEBUG] Page ${pageNumber}: Viewport dimensions ${viewport.width}x${viewport.height}`);
+
 
           const renderCanvas = document.createElement('canvas');
           const renderContext = renderCanvas.getContext('2d');
@@ -831,11 +729,11 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
           // Ensure 1:1 mapping from CSS px to canvas by scaling the context
           renderContext.setTransform(DPR, 0, 0, DPR, 0, 0);
 
-          console.log(`[DEBUG] Page ${pageNumber}: Canvas created ${renderCanvas.width}x${renderCanvas.height} (DPR=${DPR}, css=${renderCanvas.style.width}x${renderCanvas.style.height})`);
+
 
           // Check canvas initial state before render
-          const initImageData = renderContext.getImageData(0, 0, 1, 1);
-          console.log(`[DEBUG] Page ${pageNumber}: Canvas initial pixels (0,0): RGBA=${initImageData.data[0]},${initImageData.data[1]},${initImageData.data[2]},${initImageData.data[3]}`);
+
+
 
           try {
             const renderTask = page.render({
@@ -849,15 +747,15 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
                 setTimeout(() => reject(new Error('Page render timeout')), 60000)
               )
             ]);
-            console.log(`[DEBUG] Page ${pageNumber}: Render task completed successfully`);
+
           } catch (renderPromiseError) {
             console.error(`[DEBUG] Page ${pageNumber}: Render task failed:`, renderPromiseError);
             throw renderPromiseError;
           }
 
           // Check canvas after render
-          const afterRenderImage = renderContext.getImageData(0, 0, 1, 1);
-          console.log(`[DEBUG] Page ${pageNumber}: Canvas after render pixels (0,0): RGBA=${afterRenderImage.data[0]},${afterRenderImage.data[1]},${afterRenderImage.data[2]},${afterRenderImage.data[3]}`);
+
+
 
           // Sample some pixels from across the canvas
           const samplePixels = [];
@@ -866,24 +764,19 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
             const pix = renderContext.getImageData(x, y, 1, 1);
             samplePixels.push(`(${x},${y}):${pix.data[0]}`);
           }
-          console.log(`[DEBUG] Page ${pageNumber}: Sample pixels: ${samplePixels.join(", ")}`);
+
 
           // Check if the canvas is blank
-          const blank = isBlankCanvas(renderContext, renderCanvas.width, renderCanvas.height);
-          if (blank) {
-            console.warn(`[DEBUG] Page ${pageNumber}: Render produced blank canvas at scale ${attemptScale}, skipping`);
-            continue; // Try next scale
-          }
 
           const attemptedDataUrl = renderCanvas.toDataURL('image/png');
-          console.log(`[DEBUG] Page ${pageNumber}: Canvas toDataURL produced string of length ${attemptedDataUrl.length}, first 50 chars: "${attemptedDataUrl.substring(0, 50)}"`);
+
 
           const isValid = isValidRenderedDataUrl(attemptedDataUrl);
-          console.log(`[DEBUG] Page ${pageNumber}: Data URL valid=${isValid}`);
+
 
           if (isValid) {
             backgroundDataUrl = attemptedDataUrl;
-            console.log(`[PDF Render] Page ${pageNumber}: SUCCESS - rendered ${renderCanvas.width}x${renderCanvas.height} @ scale ${attemptScale}, dataURL length: ${backgroundDataUrl.length}`);
+
             break;
           } else {
             console.warn(`[DEBUG] Page ${pageNumber}: Data URL validation FAILED at scale ${attemptScale}`);
@@ -892,7 +785,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
 
         if (!backgroundDataUrl) {
           console.error(`[ERROR] Page ${pageNumber}: All render attempts failed`);
-          console.log(`[DEBUG] Page ${pageNumber}: Attempting server-side fallback rendering...`);
+
 
           // Try server-side rendering as fallback with exponential backoff on 429
           try {
@@ -910,7 +803,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
             while (attempt < maxAttempts && !backgroundDataUrl) {
               attempt += 1;
               try {
-                console.log(`[DEBUG] Page ${pageNumber}: Server render attempt ${attempt}/${maxAttempts}`);
+
                 const response = await api.post('/convert/render-pages', formData, {
                   headers: { 'Content-Type': 'multipart/form-data' },
                   timeout: 60000
@@ -919,7 +812,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
                 const result = response?.data;
                 if (result?.pages?.[0]?.dataUrl && isValidRenderedDataUrl(result.pages[0].dataUrl)) {
                   backgroundDataUrl = result.pages[0].dataUrl;
-                  console.log(`[DEBUG] Page ${pageNumber}: Server-side render succeeded, dataURL length: ${backgroundDataUrl.length}`);
+
                   break;
                 }
 
@@ -932,7 +825,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
                 if (status === 429 && attempt < maxAttempts) {
                   // Exponential backoff before retrying
                   const delayMs = 500 * Math.pow(2, attempt - 1);
-                  console.log(`[DEBUG] Page ${pageNumber}: Received 429 - backing off ${delayMs}ms before retry`);
+
                   await new Promise(r => setTimeout(r, delayMs));
                   continue; // retry
                 }
@@ -958,7 +851,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
       }
 
       const textContent = await page.getTextContent();
-      console.log(`[DEBUG] Page ${pageNumber}: Text extraction completed. Raw items: ${textContent.items?.length || 0}`);
+
 
       // PDF.js returns coordinates in PDF user space (origin at bottom-left).
       // The rendered viewport is at renderScale, so canvas-space dimensions are:
@@ -968,7 +861,6 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
       //   canvasTop = (pdfPageHeight - pdfBaselineY) * renderScale - fontSize_canvas
       // where fontSize_canvas = pdfFontSize * renderScale.
       const pdfPageHeight = page.getViewport({ scale: 1 }).height;
-      const pdfPageWidth = page.getViewport({ scale: 1 }).width;
       const rs = viewport.scale || safeScale; // render scale
 
       const rawTextItems = (textContent.items || [])
@@ -991,20 +883,30 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
 
           // Canvas-space dimensions
           const canvasFontSize = pdfFontSize * rs;
-          const canvasLeft = pdfLeft * rs;
+          const mapped = pdfjsLib.Util.transform(viewport.transform, item.transform);
+          const angle = Math.atan2(mapped[1],mapped[0]);
+          const canvasLeft = mapped[4] + Math.sin(angle)*canvasFontSize*.879;
           // Y-flip: PDF baseline at bottom → canvas top at top
-          const canvasBaselineY = (pdfPageHeight - pdfBaselineY) * rs;
-          const canvasTop = Math.max(0, canvasBaselineY - canvasFontSize);
+          const canvasBaselineY = mapped[5];
+          const canvasTop = canvasBaselineY - Math.cos(angle)*canvasFontSize*.879;
           const canvasWidth = Math.max(canvasFontSize, Number(item.width ?? 0) * rs);
           const canvasHeight = Math.max(canvasFontSize, canvasFontSize * (ascent + descent));
 
+          const sourceCorners = [
+            [mapped[4] + Math.sin(angle)*canvasFontSize*ascent, mapped[5] - Math.cos(angle)*canvasFontSize*ascent],
+            [mapped[4] + Math.cos(angle)*canvasWidth + Math.sin(angle)*canvasFontSize*ascent, mapped[5] + Math.sin(angle)*canvasWidth - Math.cos(angle)*canvasFontSize*ascent],
+            [mapped[4] - Math.sin(angle)*canvasFontSize*descent, mapped[5] + Math.cos(angle)*canvasFontSize*descent],
+            [mapped[4] + Math.cos(angle)*canvasWidth - Math.sin(angle)*canvasFontSize*descent, mapped[5] + Math.sin(angle)*canvasWidth + Math.cos(angle)*canvasFontSize*descent]
+          ];
+          const x0=Math.min(...sourceCorners.map(p=>p[0])), y0=Math.min(...sourceCorners.map(p=>p[1]));
           return {
+            originalRegions:[{left:x0,top:y0,width:Math.max(...sourceCorners.map(p=>p[0]))-x0,height:Math.max(...sourceCorners.map(p=>p[1]))-y0}],
             id: `pdf-text-${pageNumber}-${index}`,
             type: 'i-text',
             source: 'pdf',
             deleted: false,
             visible: true,
-            dirty: false,
+            modified: false,
             text: item.str || '',
             originalText: item.str || '',
             // Canvas-space geometry (used by Fabric for display)
@@ -1030,89 +932,26 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
             fill: '#111827',
             fontWeight,
             fontStyle,
+            originalFontFamily: fontFamily,
+            originalFontWeight: fontWeight,
+            originalFontStyle: fontStyle,
+            originalPdfFontName: item.fontName || style.fontFamily || '',
+            pdfFontName: item.fontName || style.fontFamily || '',
             underline: false,
             textAlign: 'left',
             lineHeight: 1.16, // will be refined below via Y-delta measurement
             opacity: 1,
-            angle: 0,
+            baseline: canvasBaselineY,
+            angle: Math.atan2(mapped[1], mapped[0]) * 180 / Math.PI,
             scaleX: 1,
             scaleY: 1
           };
         })
         .filter((item) => String(item.text).trim().length > 0);
 
-      // ─── Group text runs into paragraph-level blocks ────────────────────
-      const sortedRaw = [...rawTextItems].sort((a, b) => b.pdfBaselineY - a.pdfBaselineY); // Top to bottom
+      const textItems = groupTextItems(rawTextItems);
 
-      const blocks = [];
-      let currentBlock = null;
 
-      for (const item of sortedRaw) {
-        if (!currentBlock) {
-          currentBlock = [item];
-          blocks.push(currentBlock);
-          continue;
-        }
-
-        const prev = currentBlock[currentBlock.length - 1];
-
-        const sameFont = item.fontFamily === prev.fontFamily && item.fontWeight === prev.fontWeight && item.fontStyle === prev.fontStyle;
-        const similarSize = Math.abs(item.pdfFontSize - prev.pdfFontSize) / prev.pdfFontSize < 0.2;
-        // Group if they are left-aligned or indented slightly
-        const leftAligned = Math.abs(item.pdfLeft - currentBlock[0].pdfLeft) < item.pdfFontSize * 2;
-        const verticalProximity = Math.abs(prev.pdfBaselineY - item.pdfBaselineY) > 0 && Math.abs(prev.pdfBaselineY - item.pdfBaselineY) < item.pdfFontSize * 3;
-
-        if (sameFont && similarSize && leftAligned && verticalProximity) {
-          currentBlock.push(item);
-        } else {
-          currentBlock = [item];
-          blocks.push(currentBlock);
-        }
-      }
-
-      // Convert blocks to Textbox objects
-      const textItems = blocks.map(block => {
-        if (block.length === 1) {
-          const item = block[0];
-          item.type = 'textbox';
-          return item;
-        }
-
-        const first = block[0];
-        
-        let totalRatio = 0;
-        let count = 0;
-        for (let i = 0; i < block.length - 1; i++) {
-          const deltaY = Math.abs(block[i].pdfBaselineY - block[i+1].pdfBaselineY);
-          totalRatio += deltaY / block[i].pdfFontSize;
-          count++;
-        }
-        const avgLineHeight = count > 0 ? (totalRatio / count) : 1.16;
-
-        const combinedText = block.map(item => item.text).join(' ');
-        const maxWidthCanvas = Math.max(...block.map(item => item.width));
-        const maxWidthPdf = Math.max(...block.map(item => item.pdfWidth));
-        const canvasHeight = block[block.length - 1].top - block[0].top + block[block.length - 1].height;
-        const pdfHeight = block[0].pdfBaselineY - block[block.length - 1].pdfBaselineY + block[block.length - 1].pdfHeight;
-
-        return {
-          ...first,
-          id: `pdf-textblock-${pageNumber}-${first.id}`,
-          type: 'textbox',
-          text: combinedText,
-          originalText: combinedText,
-          backgroundColor: '#ffffff',
-          width: maxWidthCanvas,
-          height: canvasHeight,
-          originalWidth: maxWidthCanvas,
-          originalHeight: canvasHeight,
-          pdfWidth: maxWidthPdf,
-          pdfHeight: pdfHeight,
-          lineHeight: avgLineHeight >= 0.9 && avgLineHeight <= 3.5 ? Math.round(avgLineHeight * 100) / 100 : 1.16,
-        };
-      });
-
-      console.log(`[DEBUG] Page ${pageNumber}: Filtered text items: ${textItems.length} (had content)`);
 
       const snapshot = {
         pageNumber,
@@ -1120,17 +959,20 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
         pageHeight: Math.ceil(viewport.height),
         renderScale: viewport.scale || safeScale,
         backgroundDataUrl,
+        viewportTransform: [...viewport.transform],
         objects: textItems
       };
 
-      console.log(`[DEBUG] Page ${pageNumber}: Snapshot created - hasBackground=${!!backgroundDataUrl}, textObjects=${textItems.length}, dimensions=${snapshot.pageWidth}x${snapshot.pageHeight}`);
+
 
       if (!backgroundDataUrl && textItems.length === 0) {
         throw new Error('This page could not be rendered or text-extracted. Please try a text-based PDF or use a smaller file.');
       }
 
+      const draftPage = pageStateRef.current.get(pageNumber);
+      if (draftPage) snapshot.objects = draftPage.objects;
       pageCacheRef.current.set(pageNumber, snapshot);
-      console.log(`[DEBUG] Page ${pageNumber}: Snapshot cached. Now calling restoreSnapshot()...`);
+
 
       await Promise.race([
         restoreSnapshot(snapshot),
@@ -1139,8 +981,8 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
         )
       ]);
 
-      console.log(`[DEBUG] Page ${pageNumber}: restoreSnapshot completed successfully`);
-      console.log(`[DEBUG] loadPageFromPdf: SUCCESS - page ${pageNumber} fully loaded`);
+
+
     } catch (error) {
       console.error(`Error loading page ${pageNumber}:`, error);
       setError(`Failed to load page ${pageNumber}. ${error?.message || 'Please try another file.'}`);
@@ -1152,11 +994,11 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
     if (!pdfDocRef.current) return;
     setError(null);
     setLoadingMessage(`Loading page ${pageNumber}...`);
-    console.log(`[DEBUG] loadPage: Starting for page ${pageNumber}`);
+
 
     try {
       await loadPageFromPdf(pageNumber);
-      console.log(`[DEBUG] loadPage: loadPageFromPdf completed for page ${pageNumber}`);
+
     } catch (err) {
       console.error(`[DEBUG] loadPage: loadPageFromPdf threw error:`, err);
       throw err;
@@ -1166,16 +1008,17 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
     if (snapshot) {
       const history = historyRef.current.get(pageNumber) || { stack: [], index: -1 };
       if (history.stack.length === 0) {
-        history.stack = [snapshot];
+        history.stack = [extractCanvasSnapshot(fabricCanvasRef.current, pageNumber, snapshot)];
         history.index = 0;
         historyRef.current.set(pageNumber, history);
       }
     }
-    console.log(`[DEBUG] loadPage: Setting loading=false for page ${pageNumber}`);
+
     setLoading(false);
   };
 
   const persistCurrentPage = () => {
+    const currentPage = currentPageRef.current;
     const snapshot = getCurrentPageSerialized();
     if (!snapshot) return;
     pageStateRef.current.set(currentPage, snapshot);
@@ -1199,53 +1042,18 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
 
     fabricCanvasRef.current = canvas;
 
-    const handleSelectionUpdate = () => syncSelection();
-    const handleCanvasMutation = (event) => {
-      if (isLoadingPageRef.current) return;
+    const handleSelectionUpdate = () => actionsRef.current.syncSelection();
+    const handleCanvasMutation = event => {
+      if (isLoadingPageRef.current || suppressHistoryRef.current) return;
       const target = event?.target || canvas.getActiveObject();
-      if (!target) return;
-
-      if (target.source === 'pdf') {
-        target.set('dirty', true);
-      }
-
-      // --- Push-down logic for Textbox auto-sizing ---
-      if (event && event.type === 'text:changed' && target.type === 'textbox') {
-        const currentHeight = target.getScaledHeight();
-        const previousHeight = target.lastPushHeight || (target.originalHeight * target.scaleY);
-        const deltaY = currentHeight - previousHeight;
-
-        if (Math.abs(deltaY) > 2) {
-          const snapshot = pageCacheRef.current.get(currentPage);
-          const renderScale = snapshot?.renderScale || 1.5;
-
-          canvas.getObjects().forEach(obj => {
-            if (obj === target || obj.source === 'background') return;
-
-            // Only push objects that are strictly below the edited block's top anchor
-            // We use target.top + 10 as a safe anchor point
-            if (obj.top > target.top + 10) {
-              obj.set('top', obj.top + deltaY);
-              
-              if (obj.pdfBaselineY != null) {
-                // PDF Y goes from bottom up, so pushing DOWN on canvas (larger top)
-                // means a SMALLER pdfBaselineY in PDF user space.
-                obj.pdfBaselineY -= (deltaY / renderScale);
-              }
-              if (obj.pdfTop != null) {
-                obj.pdfTop -= (deltaY / renderScale);
-              }
-              obj.setCoords();
-            }
-          });
-
-          target.lastPushHeight = currentHeight;
-          canvas.requestRenderAll();
-        }
-      }
-
-      pushHistory();
-      syncSelection();
+      if (!target || target.source === 'mask') return;
+      const objects = target.type === 'activeselection' || target.type === 'activeSelection' ? target.getObjects() : [target];
+      objects.forEach(object => {
+        object.modified = true;
+        if (object.source === 'pdf') { object.set('opacity', object.contentOpacity ?? 1); actionsRef.current.addOriginalMasks(object); }
+      });
+      actionsRef.current.pushHistory();
+      actionsRef.current.syncSelection();
     };
 
     canvas.on('selection:created', handleSelectionUpdate);
@@ -1257,8 +1065,18 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
     canvas.on('object:added', handleCanvasMutation);
     canvas.on('object:removed', handleCanvasMutation);
     canvas.on('text:changed', handleCanvasMutation);
+    canvas.on('text:editing:entered', ({target}) => {
+      if (target.source === 'pdf') { target.set('opacity',target.contentOpacity ?? 1); actionsRef.current.addOriginalMasks(target); canvas.requestRenderAll(); }
+    });
+    canvas.on('text:editing:exited', ({target}) => {
+      if (target.source === 'pdf' && !target.modified) { target.set('opacity',0); canvas.getObjects().filter(o=>o.maskFor===target.id).forEach(o=>canvas.remove(o)); canvas.requestRenderAll(); }
+    });
 
     return () => {
+      if (draftTimerRef.current && draftIdRef.current && hasChangesRef.current) {
+        saveDraft({key:draftIdRef.current,file,pages:Array.from(pageStateRef.current.values()).map(({backgroundDataUrl,...page})=>page)}).catch(()=>{});
+      }
+      clearTimeout(draftTimerRef.current);
       canvas.dispose();
       fabricCanvasRef.current = null;
     };
@@ -1275,12 +1093,16 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
         setLoading(true);
         setError(null);
         setLoadingMessage('Reading PDF...');
-        console.log(`[DEBUG] Starting PDF initialization. File: ${file.name}, Size: ${file.size} bytes`);
+
 
         const arrayBuffer = await file.arrayBuffer();
         if (cancelled) return;
-        fileBufferRef.current = arrayBuffer;
-        console.log(`[DEBUG] File converted to ArrayBuffer: ${arrayBuffer.byteLength} bytes`);
+        fileBufferRef.current = arrayBuffer.slice(0);
+        await document.fonts.ready;
+        await Promise.all(['400 16px "Noto Sans"','bold 16px "Noto Sans"','italic 16px "Noto Sans"','bold italic 16px "Noto Sans"'].map(font=>document.fonts.load(font)));
+        draftIdRef.current = await draftKey(file);
+        const recovered = await loadDraft(draftIdRef.current).catch(()=>null);
+
 
         if (loadingTaskRef.current?.destroy) {
           try {
@@ -1290,20 +1112,26 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
           }
         }
 
-        console.log(`[DEBUG] Creating PDF loading task...`);
-        const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+
+        const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer.slice(0), ...pdfOptions });
         loadingTaskRef.current = loadingTask;
         const pdfDoc = await loadingTask.promise;
         if (cancelled) return;
 
-        console.log(`[DEBUG] PDF loaded successfully. Pages: ${pdfDoc.numPages}`);
+
         pdfDocRef.current = pdfDoc;
         pageCacheRef.current = new Map();
         pageStateRef.current = new Map();
         historyRef.current = new Map();
         setNumPages(pdfDoc.numPages);
+        currentPageRef.current = 1;
         setCurrentPage(1);
-        console.log(`[DEBUG] Calling loadPage(1)...`);
+        if (recovered?.pages) {
+          pageStateRef.current = new Map(recovered.pages.map(page=>[page.pageNumber,page]));
+          hasChangesRef.current = true;
+          setDraftStatus('Recovered your saved draft');
+        }
+
         await loadPage(1);
       } catch (pdfError) {
         console.error('PDF init error:', pdfError);
@@ -1318,6 +1146,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
 
     return () => {
       cancelled = true;
+      loadingTaskRef.current?.destroy();
     };
   }, [file]);
 
@@ -1352,6 +1181,10 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
     if (!pdfDocRef.current) return;
     if (nextPage < 1 || nextPage > numPages) return;
     persistCurrentPage();
+    if (loading || saving) return;
+    setLoading(true);
+    isLoadingPageRef.current = true;
+    currentPageRef.current = nextPage;
     setCurrentPage(nextPage);
   };
 
@@ -1372,7 +1205,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
       textAlign: 'left',
       editable: true,
       source: 'new',
-      dirty: true
+      modified: true
     });
 
     object.id = `new-text-${Date.now()}`;
@@ -1398,7 +1231,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
         stroke: '#2563eb',
         strokeWidth: 2,
         source: 'new',
-        dirty: true
+        modified: true
       });
     } else if (shapeType === 'circle') {
       object = new FabricCircle({
@@ -1409,7 +1242,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
         stroke: '#d97706',
         strokeWidth: 2,
         source: 'new',
-        dirty: true
+        modified: true
       });
     } else if (shapeType === 'line') {
       object = new FabricLine([0, 0, 180, 0], {
@@ -1418,7 +1251,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
         stroke: '#111827',
         strokeWidth: 3,
         source: 'new',
-        dirty: true
+        modified: true
       });
     } else if (shapeType === 'path') {
       object = new FabricPath('M 0 0 L 120 0 L 120 120 Z', {
@@ -1428,7 +1261,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
         stroke: '#059669',
         strokeWidth: 2,
         source: 'new',
-        dirty: true
+        modified: true
       });
     }
 
@@ -1444,6 +1277,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
   const handleImageUpload = async (event) => {
     const uploadedFile = event.target.files?.[0];
     if (!uploadedFile) return;
+    if(!['image/png','image/jpeg'].includes(uploadedFile.type)||uploadedFile.size>8*1024*1024){setSaveError('Choose a PNG or JPG image up to 8 MB.');return;}
 
     const reader = new FileReader();
     reader.onload = async (loadEvent) => {
@@ -1466,7 +1300,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
           scaleY: scale,
           source: 'new',
           sourceUrl: src,
-          dirty: true
+          modified: true
         });
 
         image.id = `new-image-${Date.now()}`;
@@ -1493,10 +1327,11 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
     const activeObject = canvas.getActiveObject();
     if (!activeObject) return;
 
-    if (activeObject.type === 'activeSelection') {
+    if (['activeSelection','activeselection'].includes(activeObject.type)) {
       activeObject.getObjects().forEach((object) => {
         if (object.source === 'pdf') {
-          object.set({ deleted: true, visible: false, evented: false, dirty: true });
+          addOriginalMasks(object);
+          object.set({ deleted: true, visible: false, evented: false, modified: true });
         } else {
           canvas.remove(object);
         }
@@ -1509,7 +1344,8 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
     }
 
     if (activeObject.source === 'pdf') {
-      activeObject.set({ deleted: true, visible: false, evented: false, dirty: true });
+      addOriginalMasks(activeObject);
+      activeObject.set({ deleted: true, visible: false, evented: false, modified: true });
       canvas.discardActiveObject();
       canvas.requestRenderAll();
       pushHistory();
@@ -1531,31 +1367,48 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
     const activeObject = canvas.getActiveObject();
     if (!activeObject || !TEXT_TYPES.has(activeObject.type)) return;
 
-    activeObject.set({ ...updates, dirty: true });
+    if (activeObject.isEditing && activeObject.selectionStart !== activeObject.selectionEnd && !updates.textAlign) activeObject.setSelectionStyles(updates);
+    else {
+      activeObject.set(updates);
+      for (const line of Object.values(activeObject.styles || {})) for (const style of Object.values(line)) for (const key of Object.keys(updates)) delete style[key];
+    }
+    activeObject.modified = true;
+    if(activeObject.source === 'pdf') { activeObject.set('opacity',activeObject.contentOpacity ?? 1); addOriginalMasks(activeObject); }
+    activeObject.initDimensions(); activeObject.setCoords();
     canvas.requestRenderAll();
     syncSelection();
     pushHistory();
   };
 
   const handleUndo = async () => {
+    const currentPage = currentPageRef.current;
     const history = historyRef.current.get(currentPage);
     if (!history || history.index <= 0) return;
 
+    hasChangesRef.current = true;
     history.index -= 1;
     historyRef.current.set(currentPage, history);
     await restoreSnapshot(history.stack[history.index]);
+    pageStateRef.current.set(currentPage, history.stack[history.index]);
+    scheduleDraft();
   };
 
   const handleRedo = async () => {
+    const currentPage = currentPageRef.current;
     const history = historyRef.current.get(currentPage);
     if (!history || history.index >= history.stack.length - 1) return;
 
+    hasChangesRef.current = true;
     history.index += 1;
     historyRef.current.set(currentPage, history);
     await restoreSnapshot(history.stack[history.index]);
+    pageStateRef.current.set(currentPage, history.stack[history.index]);
+    scheduleDraft();
   };
 
   const handleSave = async () => {
+    if (isLoadingPageRef.current || saving) return;
+    const currentPage = currentPageRef.current;
     const snapshot = getCurrentPageSerialized();
     if (snapshot) {
       pageStateRef.current.set(currentPage, snapshot);
@@ -1572,16 +1425,68 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
         }
       }
 
+      setSaveError(null);
+      const invalid = pages.some(page => page.objects.some(object => !object.deleted && (object.source !== 'pdf' || object.modified) && object.top + object.height * object.scaleY > page.pageHeight + 2));
+      if (invalid) throw new Error('Some edited content extends below the page. Move or resize it before saving.');
+      clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
+      if (draftIdRef.current && hasChangesRef.current) {
+        await saveDraft({key:draftIdRef.current,file,pages:pages.map(({backgroundDataUrl,...page})=>page)}).catch(()=>{});
+      }
       await onSave({
-        pages,
+        pages: pages.map(({backgroundDataUrl,...page})=>({...page,objects:page.objects.filter(object=>object.source !== 'pdf' || object.modified || object.deleted)})).filter(page=>page.objects.length),
         currentPage,
         totalPages: numPages,
         sourceFileName: file?.name || 'document.pdf'
       });
+      hasChangesRef.current = false;
+      clearTimeout(draftTimerRef.current);
+      if(draftIdRef.current)await deleteDraft(draftIdRef.current).catch(()=>{});
+    } catch(error) { setSaveError(error.message || 'Could not save your edits');
     } finally {
       setSaving(false);
     }
   };
+
+  const addOriginalMasks = object => {
+    const canvas=fabricCanvasRef.current;
+    if(!canvas || object.source !== 'pdf')return;
+    const previous=suppressHistoryRef.current;suppressHistoryRef.current=true;
+    try {
+      if(canvas.getObjects().some(o=>o.maskFor===object.id))return;
+      const regions=object.originalRegions || [{left:object.originalLeft,top:object.originalTop,width:object.originalWidth,height:object.originalHeight}];
+      for(const region of regions){
+        const mask=new FabricRect({...region,fill:'#ffffff',strokeWidth:0,selectable:false,evented:false,source:'mask'});
+        mask.maskFor=object.id;canvas.add(mask);canvas.sendObjectToBack(mask);
+      }
+    } finally {suppressHistoryRef.current=previous;}
+  };
+  actionsRef.current={pushHistory,syncSelection,addOriginalMasks,handleUndo,handleRedo,deleteSelected,handleSave,applyTextStyle};
+  useEffect(()=>{
+    const onKey=event=>{
+      const canvas=fabricCanvasRef.current;
+      if(!canvas||isLoadingPageRef.current)return;
+      const object=canvas.getActiveObject();
+      const modifier=event.ctrlKey||event.metaKey;
+      if (modifier && ['b','i','u'].includes(event.key.toLowerCase()) && object && TEXT_TYPES.has(object.type)) {
+        event.preventDefault();
+        const current=object.isEditing?object.getSelectionStyles(object.selectionStart,object.selectionStart+1,true)[0]||object:object;
+        const updates=event.key.toLowerCase()==='b'?{fontWeight:current.fontWeight==='bold'?'normal':'bold'}:event.key.toLowerCase()==='i'?{fontStyle:current.fontStyle==='italic'?'normal':'italic'}:{underline:!current.underline};
+        actionsRef.current.applyTextStyle(updates);
+      }
+      else if(modifier && event.key.toLowerCase()==='s'){event.preventDefault();actionsRef.current.handleSave();}
+      else if(!object?.isEditing && modifier && event.key.toLowerCase()==='z'){event.preventDefault();actionsRef.current[event.shiftKey?'handleRedo':'handleUndo']();}
+      else if(!object?.isEditing && modifier && event.key.toLowerCase()==='y'){event.preventDefault();actionsRef.current.handleRedo();}
+      else if(!object?.isEditing && ['Delete','Backspace'].includes(event.key) && !['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName)){event.preventDefault();actionsRef.current.deleteSelected();}
+    };
+    const beforeUnload=event=>{if(hasChangesRef.current){event.preventDefault();event.returnValue='';}};
+    window.addEventListener('keydown',onKey);window.addEventListener('beforeunload',beforeUnload);
+    return()=>{window.removeEventListener('keydown',onKey);window.removeEventListener('beforeunload',beforeUnload);};
+  },[]);
+  useEffect(()=>{
+    const canvas=fabricCanvasRef.current;const page=pageCacheRef.current.get(currentPage);
+    if(canvas&&page&&!loading){canvas.setDimensions({width:page.pageWidth*zoom,height:page.pageHeight*zoom});canvas.setZoom(zoom);canvas.requestRenderAll();}
+  },[zoom,currentPage,loading]);
 
   const activeObject = fabricCanvasRef.current?.getActiveObject();
   const canEditText = Boolean(activeObject && TEXT_TYPES.has(activeObject.type));
@@ -1597,8 +1502,8 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
                 <FiType />
               </div>
               <div>
-                <h3 className="text-lg font-semibold text-slate-900">Canvas PDF Editor</h3>
-                <p className="text-sm text-slate-600">Edit extracted PDF text directly on the page canvas</p>
+                <h3 className="text-lg font-semibold text-slate-900">PDF Editor</h3>
+                <p className="text-sm text-slate-600">Double-click text to edit. Ctrl/Cmd+S saves your work.</p>
               </div>
             </div>
           </div>
@@ -1610,7 +1515,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
             <button onClick={handleRedo} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
               <FiRotateCw /> Redo
             </button>
-            <button onClick={handleSave} disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
+            <button onClick={handleSave} disabled={saving || loading} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
               <FiSave /> {saving ? 'Saving...' : 'Save & Download'}
             </button>
             <button onClick={onCancel} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">
@@ -1620,7 +1525,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
-          <aside className="flex w-full flex-col gap-4 border-b border-slate-200 bg-slate-50 p-4 lg:w-80 lg:border-b-0 lg:border-r">
+          <aside className="flex w-full flex-col gap-4 border-b border-slate-200 bg-slate-50 p-4 lg:w-80 lg:border-b-0 lg:border-r overflow-y-auto max-h-[40vh] lg:max-h-none">
             <div>
               <h4 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Tools</h4>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-2">
@@ -1697,11 +1602,11 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
             <div>
               <h4 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Page</h4>
               <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-3">
-                <button onClick={() => handlePageChange(currentPage - 1)} disabled={currentPage <= 1} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40">
+                <button onClick={() => handlePageChange(currentPage - 1)} disabled={currentPage <= 1 || loading || saving} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40">
                   <FiChevronLeft /> Prev
                 </button>
                 <span className="text-sm font-medium text-slate-700">{currentPage} / {numPages || 0}</span>
-                <button onClick={() => handlePageChange(currentPage + 1)} disabled={currentPage >= numPages} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40">
+                <button onClick={() => handlePageChange(currentPage + 1)} disabled={currentPage >= numPages || loading || saving} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40">
                   Next <FiChevronRight />
                 </button>
               </div>
@@ -1829,7 +1734,10 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
               <div className="space-y-2 text-sm text-slate-600">
                 <p>Pages: {numPages}</p>
                 <p>Active item: {selectedType || 'None'}</p>
-                <p>Buffer loaded: {fileBufferRef.current ? 'Yes' : 'No'}</p>
+                <p role="status">{draftStatus}</p>
+                <p className="text-xs">Edits use Noto Sans. Complex layouts may need adjustment; preview the exported file.</p>
+                <label className="block">Zoom <select value={zoom} onChange={e=>setZoom(Number(e.target.value))}>{[.5,.75,1,1.25,1.5,2].map(value=><option key={value} value={value}>{Math.round(value*100)}%</option>)}</select></label>
+                {saveError && <p role="alert" className="text-red-700">{saveError}</p>}
               </div>
             </div>
           </aside>
@@ -1868,7 +1776,7 @@ const PdfEditorCanvas = ({ file, onSave, onCancel }) => {
       <input
         ref={imageInputRef}
         type="file"
-        accept="image/*"
+        accept="image/png,image/jpeg"
         className="hidden"
         onChange={handleImageUpload}
       />

@@ -1,3 +1,4 @@
+import DownloadButton from '../../components/DownloadButton';
 import React, { useState } from 'react';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../context/AuthContext';
@@ -134,16 +135,15 @@ const SplitPdf = () => {
             }}
           />
 
-          {convertedFile && user && user.isPremium && (
+          {convertedFile && (
             <div className="mt-6 p-4 bg-green-50 border border-green-200 rounded-lg flex items-center justify-between">
               <p className="font-medium text-gray-900">{convertedFile.fileName}</p>
-              <a
-                href={conversionAPI.downloadFile(convertedFile.fileName)}
+              <DownloadButton url={convertedFile.downloadUrl} fileName={convertedFile.fileName}
                 className="px-6 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 flex items-center"
               >
                 <FiDownload className="mr-2" />
                 Download
-              </a>
+              </DownloadButton>
             </div>
           )}
         </div>
@@ -154,7 +154,7 @@ const SplitPdf = () => {
           isOpen={showAdModal}
           onClose={() => setShowAdModal(false)}
           onAdComplete={() => toast.success('Split complete!')}
-          downloadUrl={conversionAPI.downloadFile(convertedFile.fileName)}
+          downloadUrl={convertedFile.downloadUrl}
           fileName={convertedFile.fileName}
         />
       )}

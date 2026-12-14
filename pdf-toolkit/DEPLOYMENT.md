@@ -1,50 +1,19 @@
-# Deployment Guide: PDF-Swift (Free Tier Support)
+﻿# Deploying PDF Swift
 
-This guide walks you through deploying the PDF Toolkit application using **Docker**, **Render**, and **Vercel**. Using Docker ensures that LibreOffice dependencies work even on free hosting tiers.
+Build the server image from `pdf-toolkit/server`:
 
----
+```sh
+docker build -t pdf-swift-server .
+```
 
-## 1. Database Setup (MongoDB Atlas)
-1. **Create Cluster**: Go to [mongodb.com/cloud/atlas](https://www.mongodb.com/cloud/atlas) and create a free M0 cluster.
-2. **Network Access**: Add `0.0.0.0/0` in the "Network Access" tab.
-3. **Connection String**: Copy your connection string (replace `<password>` with your database user password).
+The image includes Node 22, Python PDF requirements, LibreOffice and Ghostscript. Install dependencies from the committed lockfiles. Supply environment secrets at runtime. Required configuration is `MONGO_URI`, `JWT_SECRET`, `CLIENT_URL`, `PORT` and the client build's `REACT_APP_API_URL`. Restrict MongoDB network access to your deployment and require verified TLS for MongoDB, Redis and SMTP.
 
----
+Run the API with `node server.js`. Background processing additionally needs Redis and a worker running `node worker.js`. Both processes must share `/usr/src/app/uploads`, since queued inputs and temporary outputs are filesystem-backed. Configure `REDIS_HOST`, `REDIS_PORT`, optional `REDIS_USERNAME`/`REDIS_PASSWORD` and `REDIS_TLS=true` for TLS. Set `REDIS_ENABLED=false` when deploying direct tools without queues. Do not serve uploads as static files; downloads pass through ownership or capability checks.
 
-## 2. Backend Deployment (Render + Docker)
-*We use Docker to bundle LibreOffice for free.*
+Cloud bytes live in GridFS and expire after 30 days. Temporary outputs expire after one hour. The API performs scheduled cleanup; it must remain running for cleanup to occur. Use backups according to your retention policy. Test deletion against a disposable deployment database before release. Existing metadata-only cloud records cannot recover bytes that were never stored.
 
-1. **GitHub**: Push your `server` code (including the `Dockerfile`) to GitHub.
-2. **Render**: Click "New" -> "Web Service".
-3. **Environment**: Select **Docker**.
-4. **Environment Variables**:
-   - `MONGO_URI`: Your MongoDB connection string.
-   - `JWT_SECRET`: A secure random string.
-   - `NODE_ENV`: `production`.
-   - `PORT`: `5000`.
-   - `CLIENT_URL`: `https://pdf-swift.vercel.app` (Your frontend URL).
+Build the frontend with `npm ci --legacy-peer-deps` and `npm run build` from `client`. Publish the entire build directory, including `pdf.worker.min.mjs` and `pdfjs-assets`. Configure an SPA fallback to `index.html` only for application routes; static PDF worker/font/WASM requests must return the actual files. Set the API origin before building and permit it in server CORS. Use HTTPS on both origins.
 
----
+Configure Flutterwave credentials, `FLW_WEBHOOK_HASH`, premium amount/currency and optional recurring payment plan only after sandbox verification. Verify a checkout, a duplicate webhook, a renewal, cancellation and paid-through expiry before accepting live payments. Keep verification API calls enabled; browser redirects alone do not activate premium. Existing premium accounts without an expiry need a deliberate billing-data migration, not an invented date.
 
-## 3. Frontend Deployment (Vercel)
-1. **GitHub**: Push your `client` code to GitHub.
-2. **Vercel**: Add "New Project" and select your repo.
-3. **Root Directory**: `pdf-toolkit/client`.
-4. **Environment Variables**:
-   - `REACT_APP_API_URL`: `https://your-render-app.onrender.com/api`.
-
----
-
-## 4. Performance & Scalability Analysis
-
-| Component | Limitation | Fix |
-| :--- | :--- | :--- |
-| **Render Free Tier** | Hibernates after 15 mins inactivity. | Upgrade to "Starter" ($7/mo). |
-| **Memory** | LibreOffice needs ~300MB+ RAM. | Use small files only on Free Tier. |
-| **Storage** | Local disk is ephemeral. | Integrate **AWS S3** for permanent storage. |
-
----
-
-## 5. Local Verification
-Before pushing, ensure the Dockerfile builds:
-`docker build -t pdf-toolkit-server ./server`
+Run the documented tests before deployment, then smoke-test Word/Excel to PDF, strong compression, authenticated cloud downloads, guest expiry, account deletion and queued jobs in the target environment. Those integrations depend on installed native programs, shared storage and external services. Conversion memory use varies with page complexity; enforce request/body limits at the reverse proxy and choose process concurrency for available memory.

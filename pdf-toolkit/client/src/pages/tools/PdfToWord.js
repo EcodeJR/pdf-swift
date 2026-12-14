@@ -1,3 +1,4 @@
+import DownloadButton from '../../components/DownloadButton';
 import React, { useState } from 'react';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../context/AuthContext';
@@ -143,7 +144,7 @@ const PdfToWord = () => {
           </button>
 
           {/* Download Section - for premium users */}
-          {convertedFile && user && user.isPremium && (
+          {convertedFile && (
             <div className="mt-6 p-4 bg-green-50 border border-green-200 rounded-lg">
               <div className="flex items-center justify-between">
                 <div>
@@ -152,13 +153,12 @@ const PdfToWord = () => {
                     Size: {(convertedFile.fileSize / 1024).toFixed(2)} KB
                   </p>
                 </div>
-                <a
-                  href={conversionAPI.downloadFile(convertedFile.fileName)}
+                <DownloadButton url={convertedFile.downloadUrl} fileName={convertedFile.fileName}
                   className="px-6 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 flex items-center"
                 >
                   <FiDownload className="mr-2" />
                   Download
-                </a>
+                </DownloadButton>
               </div>
             </div>
           )}
@@ -262,7 +262,7 @@ const PdfToWord = () => {
           isOpen={showAdModal}
           onClose={() => setShowAdModal(false)}
           onAdComplete={handleAdComplete}
-          downloadUrl={conversionAPI.downloadFile(convertedFile.fileName)}
+          downloadUrl={convertedFile.downloadUrl}
           fileName={convertedFile.fileName}
         />
       )}

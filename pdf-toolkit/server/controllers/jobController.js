@@ -1,280 +1,68 @@
-const { addConversionJob, addOcrJob, getJobStatus, conversionQueue, ocrQueue } = require('../utils/jobQueue');
-const crypto = require('crypto');
-const path = require('path');
-
-// Submit a new conversion job
-exports.submitConversionJob = async (req, res) => {
-    try {
-        const { conversionType, storageType } = req.body;
-        const file = req.file;
-
-        if (!file) {
-            return res.status(400).json({ message: 'No file uploaded' });
-        }
-
-        if (!conversionType) {
-            return res.status(400).json({ message: 'Conversion type is required' });
-        }
-
-        // Generate unique job ID
-        const jobId = crypto.randomUUID();
-
-        // Determine priority based on user type
-        const priority = req.user?.isPremium ? 'high' : 'normal';
-
-        // Create job data
-        const jobData = {
-            jobId,
-            conversionType,
-            filePath: file.path,
-            fileName: file.originalname,
-            fileSize: file.size,
-            userId: req.user?._id,
-            storageType: storageType || 'temporary',
-            options: req.body.options || {},
-        };
-
-        // Add job to queue
-        const job = await addConversionJob(jobData, priority);
-
-        res.status(202).json({
-            message: 'Job queued successfully',
-            jobId: job.id,
-            status: 'queued',
-            estimatedTime: Math.ceil(file.size / 10000), // Rough estimate in seconds
-        });
-
-    } catch (error) {
-        console.error('Job submission error:', error);
-        res.status(500).json({
-            message: 'Failed to queue job',
-            error: error.message
-        });
-    }
+const fs=require('fs').promises;
+const path=require('path');
+const crypto=require('crypto');
+const {addConversionJob,addOcrJob,conversionQueue,ocrQueue}=require('../utils/jobQueue');
+const {operations}=require('../utils/conversionService');
+const {jobAccess,tokenHash}=require('../utils/access');
+const queueFor=req=>req.query.type==='ocr'?ocrQueue:conversionQueue;
+const findOwned=async(req,res)=>{
+  const queue=queueFor(req);if(queue.client.status!=='ready')throw new Error('Queue unavailable');
+  const job=await queue.getJob(req.params.jobId);
+  if(!job||!jobAccess(req,job.data)){res.status(404).json({message:'Job not found'});return null;}
+  return job;
 };
-
-// Submit a new OCR job
-exports.submitOcrJob = async (req, res) => {
-    try {
-        const { ocrType } = req.body;
-        const file = req.file;
-
-        if (!file) {
-            return res.status(400).json({ message: 'No file uploaded' });
-        }
-
-        // Check if user is premium or has OCR quota
-        if (!req.user?.isPremium) {
-            // Check OCR usage for free users
-            const ocrUsed = req.user?.ocrUsed || 0;
-            const ocrLimit = parseInt(process.env.FREE_OCR_PER_MONTH || '10');
-
-            if (ocrUsed >= ocrLimit) {
-                return res.status(429).json({
-                    message: 'OCR limit reached. Upgrade to premium for unlimited OCR.',
-                    limit: ocrLimit,
-                    used: ocrUsed,
-                });
-            }
-        }
-
-        // Generate unique job ID
-        const jobId = crypto.randomUUID();
-
-        // Determine priority
-        const priority = req.user?.isPremium ? 'high' : 'normal';
-
-        // Create job data
-        const jobData = {
-            jobId,
-            ocrType: ocrType || 'extract-text-image',
-            filePath: file.path,
-            fileName: file.originalname,
-            fileSize: file.size,
-            userId: req.user?._id,
-            options: req.body.options || {},
-        };
-
-        // Add job to queue
-        const job = await addOcrJob(jobData, priority);
-
-        res.status(202).json({
-            message: 'OCR job queued successfully',
-            jobId: job.id,
-            status: 'queued',
-        });
-
-    } catch (error) {
-        console.error('OCR job submission error:', error);
-        res.status(500).json({
-            message: 'Failed to queue OCR job',
-            error: error.message
-        });
-    }
+const submit = isOcr => async(req,res)=>{
+  let queuedPath;
+  try{
+    const type=isOcr?(req.body.ocrType||'extract-text-image'):req.body.conversionType;
+    if(isOcr?!['extract-text-image','extract-text-pdf'].includes(type):!operations[type]) return res.status(400).json({message:'Unsupported operation'});
+    let options=req.body.options||{};
+    if(typeof options==='string')options=JSON.parse(options);
+    if(!options||Array.isArray(options)||typeof options!=='object')return res.status(400).json({message:'Invalid options'});
+    const queue=isOcr?ocrQueue:conversionQueue;
+    if(queue.client.status!=='ready') return res.status(503).json({message:'Background processing is unavailable. Please use the tool directly.'});
+    const work=path.resolve(__dirname,'../uploads/queued');
+    await fs.mkdir(work,{recursive:true});
+    queuedPath=path.join(work,crypto.randomUUID()+path.extname(req.file.filename));
+    await fs.rename(req.file.path,queuedPath);
+    const accessToken=crypto.randomBytes(32).toString('hex');
+    const data={jobId:crypto.randomUUID(),filePath:queuedPath,fileName:req.file.originalname,fileSize:req.file.size,
+      userId:req.user?._id?.toString(),accessTokenHash:tokenHash(accessToken),storageType:req.body.storageType||'temporary',options,ip:req.ip,
+      ...(isOcr?{ocrType:type}:{conversionType:type})};
+    const job=await (isOcr?addOcrJob:addConversionJob)(data,req.user?.isPremium?'high':'normal');
+    queuedPath=null;
+    res.status(202).json({jobId:job.id,status:'queued',...(!req.user?{accessToken}:{})});
+  }catch{res.status(500).json({message:'Could not queue the document'});}
+  finally{if(queuedPath)await fs.unlink(queuedPath).catch(()=>{});if(req.file)await fs.unlink(req.file.path).catch(()=>{});}
 };
-
-// Get job status
-exports.getJobStatus = async (req, res) => {
-    try {
-        const { jobId } = req.params;
-        const { type } = req.query; // 'conversion' or 'ocr'
-
-        const status = await getJobStatus(jobId, type || 'conversion');
-
-        if (status.status === 'not_found') {
-            return res.status(404).json({ message: 'Job not found' });
-        }
-
-        res.json(status);
-
-    } catch (error) {
-        console.error('Job status error:', error);
-        res.status(500).json({
-            message: 'Failed to get job status',
-            error: error.message
-        });
-    }
+exports.submitConversionJob=submit(false);
+exports.submitOcrJob=submit(true);
+exports.getJobStatus=async(req,res)=>{
+  try{const job=await findOwned(req,res);if(!job)return;
+    const state=await job.getState();
+    res.json({status:state,progress:job.progress(),...(state==='completed'?{result:job.returnvalue}:{}),...(state==='failed'?{message:'Processing failed. Please retry with a supported document.'}:{})});
+  }catch{res.status(503).json({message:'Job status unavailable'});}
 };
-
-// Get job result (download file)
-exports.getJobResult = async (req, res) => {
-    try {
-        const { jobId } = req.params;
-        const { type } = req.query;
-
-        const queue = type === 'ocr' ? ocrQueue : conversionQueue;
-        const job = await queue.getJob(jobId);
-
-        if (!job) {
-            return res.status(404).json({ message: 'Job not found' });
-        }
-
-        const state = await job.getState();
-
-        if (state !== 'completed') {
-            return res.status(400).json({
-                message: 'Job not completed yet',
-                status: state
-            });
-        }
-
-        const result = job.returnvalue;
-
-        if (!result || !result.outputPath) {
-            return res.status(404).json({ message: 'Result file not found' });
-        }
-
-        // Send the file
-        res.download(result.outputPath, path.basename(result.outputPath), (err) => {
-            if (err) {
-                console.error('File download error:', err);
-                if (!res.headersSent) {
-                    res.status(500).json({ message: 'Failed to download file' });
-                }
-            }
-        });
-
-    } catch (error) {
-        console.error('Job result error:', error);
-        res.status(500).json({
-            message: 'Failed to get job result',
-            error: error.message
-        });
-    }
+exports.getJobResult=async(req,res)=>{
+  try{const job=await findOwned(req,res);if(!job)return;
+    if(await job.getState()!=='completed')return res.status(409).json({message:'Job is not complete'});
+    // Return protected download URLs or OCR data; never expose worker filesystem paths.
+    res.json(job.returnvalue);
+  }catch{res.status(503).json({message:'Job result unavailable'});}
 };
-
-// Cancel a job
-exports.cancelJob = async (req, res) => {
-    try {
-        const { jobId } = req.params;
-        const { type } = req.query;
-
-        const queue = type === 'ocr' ? ocrQueue : conversionQueue;
-        const job = await queue.getJob(jobId);
-
-        if (!job) {
-            return res.status(404).json({ message: 'Job not found' });
-        }
-
-        const state = await job.getState();
-
-        if (state === 'completed') {
-            return res.status(400).json({ message: 'Cannot cancel completed job' });
-        }
-
-        if (state === 'active') {
-            return res.status(400).json({ message: 'Cannot cancel job in progress' });
-        }
-
-        await job.remove();
-
-        res.json({ message: 'Job cancelled successfully', jobId });
-
-    } catch (error) {
-        console.error('Job cancellation error:', error);
-        res.status(500).json({
-            message: 'Failed to cancel job',
-            error: error.message
-        });
-    }
+exports.cancelJob=async(req,res)=>{
+  try{const job=await findOwned(req,res);if(!job)return;
+    if(['active','completed'].includes(await job.getState()))return res.status(409).json({message:'This job can no longer be cancelled'});
+    await job.remove();await fs.unlink(job.data.filePath).catch(()=>{});
+    res.json({message:'Job cancelled'});
+  }catch{res.status(503).json({message:'Could not cancel job'});}
 };
-
-// Get user's job history
-exports.getUserJobs = async (req, res) => {
-    try {
-        if (!req.user) {
-            return res.status(401).json({ message: 'Authentication required' });
-        }
-
-        const { limit = 10, status } = req.query;
-
-        // Get jobs from both queues
-        const conversionJobs = await conversionQueue.getJobs([status || 'completed', 'failed', 'active', 'waiting'], 0, parseInt(limit));
-        const ocrJobs = await ocrQueue.getJobs([status || 'completed', 'failed', 'active', 'waiting'], 0, parseInt(limit));
-
-        // Filter by user ID
-        const userId = req.user._id.toString();
-        const userConversionJobs = conversionJobs.filter(job => job.data.userId?.toString() === userId);
-        const userOcrJobs = ocrJobs.filter(job => job.data.userId?.toString() === userId);
-
-        // Format job data
-        const formatJob = async (job, type) => {
-            const state = await job.getState();
-            return {
-                jobId: job.id,
-                type,
-                conversionType: job.data.conversionType || job.data.ocrType,
-                fileName: job.data.fileName,
-                status: state,
-                progress: job.progress(),
-                createdAt: job.timestamp,
-                processedOn: job.processedOn,
-                finishedOn: job.finishedOn,
-                failedReason: job.failedReason,
-            };
-        };
-
-        const formattedConversionJobs = await Promise.all(
-            userConversionJobs.map(job => formatJob(job, 'conversion'))
-        );
-        const formattedOcrJobs = await Promise.all(
-            userOcrJobs.map(job => formatJob(job, 'ocr'))
-        );
-
-        const allJobs = [...formattedConversionJobs, ...formattedOcrJobs]
-            .sort((a, b) => b.createdAt - a.createdAt)
-            .slice(0, parseInt(limit));
-
-        res.json({
-            jobs: allJobs,
-            total: allJobs.length,
-        });
-
-    } catch (error) {
-        console.error('Get user jobs error:', error);
-        res.status(500).json({
-            message: 'Failed to get job history',
-            error: error.message
-        });
-    }
+exports.getUserJobs=async(req,res)=>{
+  try{
+    const limit=Math.min(100,Math.max(1,Number(req.query.limit)||10));
+    if(conversionQueue.client.status!=='ready'||ocrQueue.client.status!=='ready')return res.status(503).json({message:'Job history unavailable'});
+    const batches=await Promise.all([conversionQueue,ocrQueue].map(q=>q.getJobs(['completed','failed','active','waiting','delayed'],0,-1)));
+    const jobs=batches.flat().filter(j=>String(j.data.userId)===String(req.user._id)).sort((a,b)=>b.timestamp-a.timestamp).slice(0,limit);
+    res.json({jobs:await Promise.all(jobs.map(async j=>({jobId:j.id,status:await j.getState(),progress:j.progress(),createdAt:j.timestamp,conversionType:j.data.conversionType||j.data.ocrType})))});
+  }catch{res.status(503).json({message:'Job history unavailable'});}
 };

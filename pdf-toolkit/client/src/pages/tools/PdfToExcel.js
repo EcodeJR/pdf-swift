@@ -1,3 +1,4 @@
+import DownloadButton from '../../components/DownloadButton';
 // Similar structure to PdfToWord - Copy and modify
 import React, { useState } from 'react';
 import { toast } from 'react-toastify';
@@ -80,18 +81,17 @@ const PdfToExcel = () => {
             )}
           </button>
 
-          {convertedFile && user && user.isPremium && (
+          {convertedFile && (
             <div className="mt-6 p-4 bg-green-50 border border-green-200 rounded-lg flex items-center justify-between">
               <div>
                 <p className="font-medium text-gray-900">{convertedFile.fileName}</p>
               </div>
-              <a
-                href={conversionAPI.downloadFile(convertedFile.fileName)}
+              <DownloadButton url={convertedFile.downloadUrl} fileName={convertedFile.fileName}
                 className="px-6 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 flex items-center"
               >
                 <FiDownload className="mr-2" />
                 Download
-              </a>
+              </DownloadButton>
             </div>
           )}
         </div>
@@ -146,7 +146,7 @@ const PdfToExcel = () => {
           isOpen={showAdModal}
           onClose={() => setShowAdModal(false)}
           onAdComplete={() => toast.success('Conversion complete!')}
-          downloadUrl={conversionAPI.downloadFile(convertedFile.fileName)}
+          downloadUrl={convertedFile.downloadUrl}
           fileName={convertedFile.fileName}
         />
       )}

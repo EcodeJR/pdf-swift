@@ -34,7 +34,7 @@ const Login = () => {
   };
 
   const benefits = [
-    'Unlimited cloud storage',
+    'Cloud storage for 30 days',
     'Priority processing speed',
     'No ads experience',
     'Batch file processing'
@@ -193,7 +193,7 @@ const Login = () => {
             <div className="mt-12 p-6 bg-white/10 backdrop-blur-sm rounded-xl border border-white/20">
               <p className="text-sm text-white/80 mb-2">Premium Plan</p>
               <p className="text-3xl font-bold mb-1">$5<span className="text-lg font-normal">/month</span></p>
-              <p className="text-sm text-white/80">Unlimited everything</p>
+              <p className="text-sm text-white/80">More room for your documents</p>
             </div>
           </div>
         </div>

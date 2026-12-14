@@ -38,6 +38,8 @@ export const AuthProvider = ({ children }) => {
     loadUser();
   }, [token]);
 
+  useEffect(()=>{const invalidate=()=>{setToken(null);setUser(null);setIsAuthenticated(false);};window.addEventListener('authinvalid',invalidate);return()=>window.removeEventListener('authinvalid',invalidate);},[]);
+
   const register = async (email, password) => {
     const data = await authAPI.register(email, password);
     localStorage.setItem('token', data.token);

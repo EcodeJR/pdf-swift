@@ -1,4 +1,5 @@
-import React from 'react';
+import React, {Suspense,lazy} from 'react';
+import {CapabilitiesProvider} from './context/CapabilitiesContext';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
@@ -15,7 +16,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import ErrorBoundary from './components/ErrorBoundary';
 import CookieConsent from './components/CookieConsent';
 import ScrollToTop from './components/ScrollToTop';
-import LoadingPage from './components/LoadingPage';
+
 import AdBanner from './components/AdBanner';
 
 // Pages
@@ -31,19 +32,6 @@ import MyFiles from './pages/MyFiles';
 import Settings from './pages/Settings';
 
 // Tool Pages
-import PdfToWord from './pages/tools/PdfToWord';
-import PdfToExcel from './pages/tools/PdfToExcel';
-import PdfToJpg from './pages/tools/PdfToJpg';
-import WordToPdf from './pages/tools/WordToPdf';
-import ExcelToPdf from './pages/tools/ExcelToPdf';
-import JpgToPdf from './pages/tools/JpgToPdf';
-import CompressPdf from './pages/tools/CompressPdf';
-import MergePdf from './pages/tools/MergePdf';
-import SplitPdf from './pages/tools/SplitPdf';
-import EditPdf from './pages/tools/EditPdf';
-import ProtectPdf from './pages/tools/ProtectPdf';
-import WatermarkPdf from './pages/tools/WatermarkPdf';
-import UnlockPdf from './pages/tools/UnlockPdf';
 
 // Legal Pages
 import AboutUs from './pages/AboutUs';
@@ -52,6 +40,20 @@ import PrivacyPolicy from './pages/PrivacyPolicy';
 import TermsOfService from './pages/TermsOfService';
 import CookiePolicy from './pages/CookiePolicy';
 import NotFound from './pages/NotFound';
+
+const PdfToWord = lazy(() => import('./pages/tools/PdfToWord'));
+const PdfToExcel = lazy(() => import('./pages/tools/PdfToExcel'));
+const PdfToJpg = lazy(() => import('./pages/tools/PdfToJpg'));
+const WordToPdf = lazy(() => import('./pages/tools/WordToPdf'));
+const ExcelToPdf = lazy(() => import('./pages/tools/ExcelToPdf'));
+const JpgToPdf = lazy(() => import('./pages/tools/JpgToPdf'));
+const CompressPdf = lazy(() => import('./pages/tools/CompressPdf'));
+const MergePdf = lazy(() => import('./pages/tools/MergePdf'));
+const SplitPdf = lazy(() => import('./pages/tools/SplitPdf'));
+const EditPdf = lazy(() => import('./pages/tools/EditPdf'));
+const ProtectPdf = lazy(() => import('./pages/tools/ProtectPdf'));
+const WatermarkPdf = lazy(() => import('./pages/tools/WatermarkPdf'));
+const UnlockPdf = lazy(() => import('./pages/tools/UnlockPdf'));
 
 const AnalyticsTracker = () => {
   const location = useLocation();
@@ -64,31 +66,26 @@ const AnalyticsTracker = () => {
 };
 
 function App() {
-  const [loading, setLoading] = React.useState(true);
 
   React.useEffect(() => {
     // Initialize GA4
     initGA();
 
-    // Show loading page for 2.3 seconds (1.5s display + 0.8s exit animation)
-    const timer = setTimeout(() => {
-      setLoading(false);
-    }, 2300);
-    return () => clearTimeout(timer);
+
   }, []);
 
   return (
     <ErrorBoundary>
-      <AuthProvider>
+      <CapabilitiesProvider><AuthProvider>
         <ThemeProvider>
           <Router>
             <AnalyticsTracker />
-            {loading && <LoadingPage />}
+
             <ScrollToTop />
             <div className="flex flex-col min-h-screen">
               <Navbar />
               <main className="flex-grow">
-                <Routes>
+                <Suspense fallback={<div role="status" className="p-8 text-center">Loading tool...</div>}><Routes>
                   {/* Public Routes */}
                   <Route path="/" element={<Home />} />
                   <Route path="/login" element={<Login />} />
@@ -148,7 +145,7 @@ function App() {
 
                   {/* 404 Catch-All Route */}
                   <Route path="*" element={<NotFound />} />
-                </Routes>
+                </Routes></Suspense>
               </main>
               <div className="container mx-auto px-4 py-8">
                 <AdBanner />
@@ -171,7 +168,7 @@ function App() {
             />
           </Router>
         </ThemeProvider>
-      </AuthProvider>
+      </AuthProvider></CapabilitiesProvider>
     </ErrorBoundary>
   );
 }

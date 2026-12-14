@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../context/AuthContext';
@@ -7,10 +7,19 @@ import VideoAdModal from '../../components/VideoAdModal';
 import api from '../../services/api';
 import { logEvent } from '../../services/analytics';
 import { FiUpload, FiEdit3, FiCheckCircle } from 'react-icons/fi';
+import {latestDraft,deleteDraft} from '../../services/editorDrafts';
+import {fetchDownload,downloadFile} from '../../services/downloads';
+import {useCapabilities} from '../../context/CapabilitiesContext';
+import PdfPreview from '../../components/PdfPreview';
 import ToolContentSection from '../../components/ToolContentSection';
 
 const EditPdf = () => {
   const { user } = useAuth();
+  const capabilities=useCapabilities();
+  const [recoverable,setRecoverable]=useState(null);
+  const [preview,setPreview]=useState(null);
+  const [storageType,setStorageType]=useState('temporary');
+  useEffect(()=>{setRecoverable(null);latestDraft().then(setRecoverable).catch(()=>{});},[user?.id,user?._id]);
   const [selectedFile, setSelectedFile] = useState(null);
   const [showEditor, setShowEditor] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -22,6 +31,8 @@ const EditPdf = () => {
       'application/pdf': ['.pdf']
     },
     maxFiles: 1,
+    maxSize:(user?.isPremium?capabilities.premium:capabilities.free).maxFileBytes,
+    onDropRejected:()=>toast.error('Please choose a PDF within your upload limit'),
     onDrop: (acceptedFiles) => {
       if (acceptedFiles.length > 0) {
         setSelectedFile(acceptedFiles[0]);
@@ -44,6 +55,7 @@ const EditPdf = () => {
       const formData = new FormData();
       formData.append('file', selectedFile);
       formData.append('canvasData', JSON.stringify(editorData));
+      formData.append('storageType',storageType);
 
       const response = await api.post('/convert/edit-pdf', formData, {
         headers: {
@@ -65,50 +77,19 @@ const EditPdf = () => {
       logEvent('Tool Usage', 'Edit PDF Success', selectedFile.name);
     } catch (error) {
       console.error('Edit error:', error);
-      toast.error(error.response?.data?.message || 'Failed to edit PDF');
+      const message=error.response?.data?.message || 'Failed to edit PDF';
+      toast.error(message);
+      throw new Error(message);
     } finally {
       setLoading(false);
     }
   };
 
   const handleDownload = async () => {
-    if (result?.downloadUrl) {
-      try {
-        const requestUrl = result.downloadUrl.startsWith('http')
-          ? result.downloadUrl
-          : result.downloadUrl.replace(/^\/api(?=\/)/, '');
-
-        const response = await api.get(requestUrl, {
-          responseType: 'arraybuffer',
-          headers: {
-            Accept: 'application/pdf'
-          }
-        });
-
-        const contentType = String(response?.headers?.['content-type'] || '').toLowerCase();
-        const bytes = new Uint8Array(response.data || []);
-        const pdfSignature = bytes.length >= 5
-          ? String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4])
-          : '';
-
-        if (!contentType.includes('application/pdf') && pdfSignature !== '%PDF-') {
-          throw new Error('Server response is not a valid PDF');
-        }
-
-        const blob = new Blob([response.data], { type: 'application/pdf' });
-        const url = window.URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = result.fileName || 'edited.pdf';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        window.URL.revokeObjectURL(url);
-      } catch (error) {
-        console.error('Download error:', error);
-        toast.error(error?.message || 'Failed to download file. Please try again.');
-      }
-    }
+    try { await downloadFile(result.downloadUrl,result.fileName); } catch(error){toast.error(error.message);}
+  };
+  const handlePreview = async () => {
+    try { setPreview(await fetchDownload(result.downloadUrl,result.fileName)); } catch(error){toast.error(error.message);}
   };
 
   const handleReset = () => {
@@ -127,7 +108,7 @@ const EditPdf = () => {
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-2">Edit PDF</h1>
           <p className="text-base sm:text-lg text-gray-600">
-            Add text, highlights, watermarks, and annotations to your PDF
+            Edit text, add images and shapes, and preview your exported PDF
           </p>
         </div>
 
@@ -135,6 +116,7 @@ const EditPdf = () => {
         <div className="bg-white rounded-lg shadow-lg p-4 sm:p-8">
           {!result ? (
             <>
+              {recoverable && <div className="mb-6 rounded-lg bg-blue-50 p-4"><p>A saved editing draft is available on this device.</p><div className="mt-2 flex gap-3"><button className="btn-primary" onClick={()=>{setSelectedFile(recoverable.file);setShowEditor(true);setRecoverable(null);}}>Resume {recoverable.file.name}</button><button onClick={async()=>{await deleteDraft(recoverable.key);setRecoverable(null);}}>Discard draft</button></div></div>}
               {/* File Upload */}
               <div
                 {...getRootProps()}
@@ -219,6 +201,7 @@ const EditPdf = () => {
                 </div>
               </div>
 
+              {user && <label className="mt-6 block text-sm">Save output to <select className="ml-2 border rounded p-2" value={storageType} onChange={event=>setStorageType(event.target.value)}><option value="temporary">Temporary storage (1 hour)</option><option value="cloud">Cloud storage (30 days)</option></select></label>}
               {/* Start Editing Button */}
               <div className="mt-8">
                 <button
@@ -280,6 +263,7 @@ const EditPdf = () => {
                 >
                   Download Edited PDF
                 </button>
+                <button onClick={handlePreview} className="px-8 py-3 border rounded-lg">Preview exported PDF</button>
                 <button
                   onClick={handleReset}
                   className="px-8 py-3 bg-gray-200 text-gray-700 font-semibold rounded-lg hover:bg-gray-300 transition-colors"
@@ -297,7 +281,7 @@ const EditPdf = () => {
             Your PDF will be automatically deleted after 1 hour for security.
           </p>
           <p className="mt-2">
-            Premium users can save edited PDFs to cloud storage.
+            Signed-in users can save output files to cloud storage for 30 days. Drafts stay on this device for up to 24 hours.
           </p>
         </div>
       </div>
@@ -336,12 +320,13 @@ const EditPdf = () => {
             },
             {
               question: "Can I save my progress?",
-              answer: "If you are logged in, you can save the file to your cloud storage and continue working on it later. Guest users must download their finished file within the session."
+              answer: "Editing drafts are saved on this device for up to 24 hours. Cloud storage keeps exported files for 30 days."
             }
           ]
         }}
       />
 
+      {preview && <PdfPreview file={preview} onClose={()=>setPreview(null)}/>}
       {/* PDF Editor Modal */}
       {
         showEditor && selectedFile && (

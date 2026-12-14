@@ -56,6 +56,7 @@ const cleanupOldFiles = async (uploadsPath, maxAgeMs = 60 * 60 * 1000) => {
       try {
         const filePath = path.join(uploadsPath, file);
         const stats = await fs.stat(filePath);
+        if (!stats.isFile()) continue;
         const fileAge = now - stats.mtimeMs;
         
         // Delete files older than maxAge

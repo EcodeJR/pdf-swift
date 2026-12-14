@@ -1,13 +1,11 @@
+import {previewWorkerUrl,previewOptions} from '../lib/pdfConfig';
 import React, { useState } from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 
 // Use the bundled local worker so the app does not depend on CDN fetches.
-pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.min.mjs',
-  import.meta.url
-).toString();
+pdfjs.GlobalWorkerOptions.workerSrc = previewWorkerUrl;
 
 const PdfPreview = ({ file, onClose }) => {
   const [numPages, setNumPages] = useState(null);
@@ -54,6 +52,7 @@ const PdfPreview = ({ file, onClose }) => {
         <div className="flex-1 overflow-auto p-4 bg-gray-100">
           <div className="flex justify-center">
             <Document
+              options={previewOptions}
               file={file}
               onLoadSuccess={onDocumentLoadSuccess}
               loading={

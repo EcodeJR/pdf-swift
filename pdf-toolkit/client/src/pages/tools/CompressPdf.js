@@ -1,3 +1,4 @@
+import DownloadButton from '../../components/DownloadButton';
 import React, { useState } from 'react';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../context/AuthContext';
@@ -96,7 +97,7 @@ const CompressPdf = () => {
               >
                 <h3 className="text-lg font-bold text-gray-900 mb-2">Strong Compression</h3>
                 <p className="text-gray-600 text-sm">
-                  Best for scans and heavy images. Converts text to images (not selectable). Maximum reduction (~50%+).
+                  Optimizes image-heavy documents while retaining selectable text. Preview the result before sharing. Maximum reduction (~50%+).
                 </p>
               </div>
             </div>
@@ -117,17 +118,16 @@ const CompressPdf = () => {
             )}
           </button>
 
-          {convertedFile && user && user.isPremium && (
+          {convertedFile && (
             <div className="mt-6 p-4 bg-green-50 border border-green-200 rounded-lg">
               <div className="flex items-center justify-between mb-2">
                 <p className="font-medium text-gray-900">{convertedFile.fileName}</p>
-                <a
-                  href={conversionAPI.downloadFile(convertedFile.fileName)}
+                <DownloadButton url={convertedFile.downloadUrl} fileName={convertedFile.fileName}
                   className="px-6 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 flex items-center"
                 >
                   <FiDownload className="mr-2" />
                   Download
-                </a>
+                </DownloadButton>
               </div>
               <p className="text-sm text-gray-600">
                 Reduced by {convertedFile.reductionPercent}%
@@ -183,7 +183,7 @@ const CompressPdf = () => {
           isOpen={showAdModal}
           onClose={() => setShowAdModal(false)}
           onAdComplete={() => toast.success('Compression complete!')}
-          downloadUrl={conversionAPI.downloadFile(convertedFile.fileName)}
+          downloadUrl={convertedFile.downloadUrl}
           fileName={convertedFile.fileName}
         />
       )}

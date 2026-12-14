@@ -27,7 +27,7 @@ const redisConfig = {
     // Use TLS 1.2 or higher
     minVersion: 'TLSv1.2',
     // Redis Labs cloud certificates
-    rejectUnauthorized: false,
+    rejectUnauthorized: true,
     // Add servername for SNI
     servername: process.env.REDIS_HOST
   } : undefined,

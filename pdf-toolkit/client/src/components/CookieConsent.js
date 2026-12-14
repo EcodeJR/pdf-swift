@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { initGA } from '../services/analytics';
 import { Link } from 'react-router-dom';
 import { FiX, FiCheck } from 'react-icons/fi';
 
@@ -16,6 +17,8 @@ const CookieConsent = () => {
 
     const handleAccept = () => {
         localStorage.setItem('cookieConsent', 'accepted');
+        window.dispatchEvent(new Event('consentchange'));
+        initGA();
         localStorage.setItem('cookieConsentDate', new Date().toISOString());
 
         // Signal consent to Google AdSense
@@ -36,6 +39,7 @@ const CookieConsent = () => {
 
     const handleDecline = () => {
         localStorage.setItem('cookieConsent', 'declined');
+        window.dispatchEvent(new Event('consentchange'));
         localStorage.setItem('cookieConsentDate', new Date().toISOString());
 
         // Signal denial to Google AdSense
@@ -105,7 +109,7 @@ const CookieConsent = () => {
                                     </h3>
                                     <p className="text-gray-600 text-sm leading-relaxed mb-4">
                                         We use cookies to enhance your experience, show personalized ads, and analyze site performance.
-                                        Your uploaded files are <strong>automatically deleted after 1 hour</strong> and we never access or share them.
+                                        Temporary files expire after one hour. Cloud files are retained for 30 days. Editor recovery drafts stay on this device for up to 24 hours.
                                     </p>
                                     <Link
                                         to="/cookie-policy"

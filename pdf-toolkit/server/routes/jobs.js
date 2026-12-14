@@ -1,51 +1,14 @@
-const express = require('express');
-const router = express.Router();
-const { protect } = require('../middleware/auth');
-const { localUpload } = require('../middleware/upload');
-const { enhancedRateLimiter } = require('../middleware/rateLimiter');
-const jobController = require('../controllers/jobController');
-
-// Apply rate limiting to all routes
-router.use(enhancedRateLimiter());
-
-// Submit conversion job
-router.post(
-    '/submit',
-    localUpload.single('file'),
-    jobController.submitConversionJob
-);
-
-// Submit OCR job
-router.post(
-    '/ocr',
-    protect,
-    localUpload.single('file'),
-    jobController.submitOcrJob
-);
-
-// Get job status
-router.get(
-    '/:jobId/status',
-    jobController.getJobStatus
-);
-
-// Get job result (download)
-router.get(
-    '/:jobId/result',
-    jobController.getJobResult
-);
-
-// Cancel job
-router.delete(
-    '/:jobId',
-    jobController.cancelJob
-);
-
-// Get user's job history
-router.get(
-    '/user/history',
-    protect,
-    jobController.getUserJobs
-);
-
-module.exports = router;
+const router=require('express').Router();
+const {optionalAuth,protect}=require('../middleware/auth');
+const {localUpload}=require('../middleware/upload');
+const {enhancedRateLimiter,requestLimiter}=require('../middleware/rateLimiter');
+const {reserveOcr}=require('../middleware/ocrQuota');
+const controller=require('../controllers/jobController');
+router.use(optionalAuth,requestLimiter);
+router.post('/submit',enhancedRateLimiter(),localUpload.single('file'),controller.submitConversionJob);
+router.post('/ocr',enhancedRateLimiter(),localUpload.single('file'),reserveOcr,controller.submitOcrJob);
+router.get('/user/history',protect,controller.getUserJobs);
+router.get('/:jobId/status',controller.getJobStatus);
+router.get('/:jobId/result',controller.getJobResult);
+router.delete('/:jobId',controller.cancelJob);
+module.exports=router;

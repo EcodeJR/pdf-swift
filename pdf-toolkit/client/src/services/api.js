@@ -24,6 +24,13 @@ api.interceptors.request.use(
   }
 );
 
+api.interceptors.response.use(response=>response,error=>{
+  if(error.response?.status===401 && localStorage.getItem('token')) {
+    localStorage.removeItem('token');window.dispatchEvent(new Event('authinvalid'));
+  }
+  return Promise.reject(error);
+});
+
 // Auth API
 export const authAPI = {
   register: async (email, password, name = null) => {

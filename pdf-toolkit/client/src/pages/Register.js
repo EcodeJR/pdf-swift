@@ -53,7 +53,7 @@ const Register = () => {
   };
 
   const features = [
-    'Unlimited cloud storage',
+    'Cloud storage for 30 days',
     'Fast file processing',
     'Secure & encrypted storage',
     'Batch file conversions'

@@ -87,7 +87,7 @@ const Success = () => {
               </li>
               <li className="flex items-start">
                 <span className="text-green-500 mr-2">✓</span>
-                Unlimited cloud storage
+                Cloud storage for 30 days
               </li>
               <li className="flex items-start">
                 <span className="text-green-500 mr-2">✓</span>

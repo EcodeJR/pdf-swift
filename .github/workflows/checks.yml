@@ -1,0 +1,41 @@
+name: PDF toolkit checks
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      REDIS_ENABLED: 'false'
+      JWT_SECRET: ci-only-not-a-production-secret
+      PDFSWIFT_BROWSER: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            pdf-toolkit/server/package-lock.json
+            pdf-toolkit/client/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r pdf-toolkit/server/requirements.txt
+      - run: npm ci --legacy-peer-deps
+        working-directory: pdf-toolkit/server
+      - run: npm ci --legacy-peer-deps
+        working-directory: pdf-toolkit/client
+      - run: npm test
+        working-directory: pdf-toolkit/server
+      - run: python -m unittest discover -s pdf-toolkit/server/tests -p 'test_*.py'
+      - run: npm run test:ci
+        working-directory: pdf-toolkit/client
+      - run: npm run build
+        working-directory: pdf-toolkit/client
+      - run: npm run test:browser
+        working-directory: pdf-toolkit/client
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-failure
+          path: test-results/*.png

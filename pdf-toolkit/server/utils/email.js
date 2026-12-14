@@ -38,7 +38,7 @@ if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
     logger: true,
     tls: {
       // Helpful if running from a local machine with strict antivirus or proxy
-      rejectUnauthorized: false
+      rejectUnauthorized: true
     }
   });
   console.log('Gmail SMTP configured for email service');
@@ -186,9 +186,9 @@ const sendSubscriptionConfirmation = async (email) => {
         <li>✅ Unlimited conversions (no hourly limit)</li>
         <li>✅ 50MB file size limit (5x larger)</li>
         <li>✅ Zero ads - clean interface</li>
-        <li>✅ Unlimited cloud storage</li>
+        <li>✅ Cloud file storage for 30 days</li>
         <li>✅ Batch processing (up to 20 files)</li>
-        <li>✅ Priority processing speed</li>
+        <li>✅ Priority in background processing queues</li>
         <li>✅ Email support within 24 hours</li>
       </ul>
       <p>Start enjoying your premium experience at <a href="${process.env.CLIENT_URL}/dashboard" style="color: #3b82f6;">your dashboard</a>!</p>

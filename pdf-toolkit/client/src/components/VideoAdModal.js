@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { FiDownload } from 'react-icons/fi';
-import api from '../services/api';
+import { downloadFile } from '../services/downloads';
+import {useConsent,loadScript} from '../services/consent';
 
 const IMA_TEST_AD_TAG_URL =
   'https://pubads.g.doubleclick.net/gampad/ads?sz=640x480&iu=/124319096/external/single_ad_samples&ciu_szs=300x250&cust_params=deployment%3Ddevsite%26sample_ct%3Dlinear&gdfp_req=1&env=vp&output=vast&unviewed_position_start=1&correlator=';
@@ -28,7 +29,7 @@ const getAdTagUrl = () => {
   return `https://googleads.g.doubleclick.net/pagead/ads?client=${publisherId}&slotname=${adSlot}&ad_type=video&description_url=${encodeURIComponent(descriptionUrl)}&videoad_start_delay=0&env=vp&output=vast&correlator=${Date.now()}`;
 };
 
-const VideoAdModal = ({ isOpen, onClose, onAdComplete, downloadUrl, fileName, adDuration = 15 }) => {
+const VideoAdPlayer = ({ isOpen, onClose, onAdComplete, downloadUrl, fileName, adDuration = 15 }) => {
   const [adCompleted, setAdCompleted] = useState(false);
   const [countdown, setCountdown] = useState(adDuration);
   const [adError, setAdError] = useState(false);
@@ -73,44 +74,14 @@ const VideoAdModal = ({ isOpen, onClose, onAdComplete, downloadUrl, fileName, ad
     if (downloadUrl) {
       downloadStarted.current = true;
       try {
-        console.log('Downloading from:', downloadUrl);
-        const requestUrl = downloadUrl.startsWith('http')
-          ? downloadUrl
-          : downloadUrl.replace(/^\/api(?=\/)/, '');
-
-        const response = await api.get(requestUrl, {
-          responseType: 'arraybuffer',
-          headers: {
-            Accept: 'application/pdf'
-          }
-        });
-
-        const contentType = String(response?.headers?.['content-type'] || '').toLowerCase();
-        const bytes = new Uint8Array(response.data || []);
-        const pdfSignature = bytes.length >= 5
-          ? String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4])
-          : '';
-
-        if (!contentType.includes('application/pdf') && pdfSignature !== '%PDF-') {
-          throw new Error('Server response is not a valid PDF');
-        }
-
-        const blob = new Blob([response.data], { type: 'application/pdf' });
-        const url = window.URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = fileName || 'downloaded-file.pdf';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        window.URL.revokeObjectURL(url);
+        await downloadFile(downloadUrl,fileName);
 
         setTimeout(() => onClose(), 1000);
       } catch (error) {
         console.error('Download error:', error);
         setAdError(true);
         downloadStarted.current = false;
-        window.open(downloadUrl, '_blank');
+
         setTimeout(() => onClose(), 1000);
       }
     }
@@ -360,5 +331,12 @@ const VideoAdModal = ({ isOpen, onClose, onAdComplete, downloadUrl, fileName, ad
   );
 };
 
+const VideoAdModal=props=>{
+  const consent=useConsent();const [ready,setReady]=useState(Boolean(window.google?.ima));
+  useEffect(()=>{if(consent&&!ready)loadScript('https://imasdk.googleapis.com/js/sdkloader/ima3.js').then(()=>setReady(true)).catch(()=>{});},[consent,ready]);
+  if(!props.isOpen)return null;
+  if(consent&&ready)return <VideoAdPlayer {...props}/>;
+  return <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"><div className="bg-white rounded-xl p-8 text-center"><h2 className="text-xl font-semibold">Your file is ready</h2><button className="btn-primary mt-4" onClick={async()=>{try{await downloadFile(props.downloadUrl,props.fileName);props.onAdComplete?.();props.onClose();}catch(error){alert(error.message);}}}>Download {props.fileName}</button><button className="block mx-auto mt-4" onClick={props.onClose}>Close</button></div></div>;
+};
 export default VideoAdModal;
 

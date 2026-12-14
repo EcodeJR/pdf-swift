@@ -71,6 +71,7 @@ const Settings = () => {
     setLoading(true);
     try {
       await userAPI.updatePassword(passwordData.currentPassword, passwordData.newPassword);
+      logout();
       toast.success('Password updated successfully');
       setShowPasswordModal(false);
       setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' });

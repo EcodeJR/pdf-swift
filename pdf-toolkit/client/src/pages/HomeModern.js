@@ -38,7 +38,7 @@ const HomeModern = () => {
     },
     {
       title: 'Unlimited Power',
-      description: 'Premium users get unlimited conversions with priority processing',
+      description: 'Premium users get unlimited conversions and priority in background queues',
       icon: FiStar,
       gradient: 'from-accent-purple to-primary-600'
     },
@@ -278,7 +278,7 @@ const HomeModern = () => {
           </h2>
           <p className="text-body mb-10 text-[var(--background)]/80">
             Join thousands of users who trust PDF Swift for their document needs.
-            {!user && ' Start with 3 free conversions per hour, no credit card required.'}
+            {!user && ' Start with 5 free conversions per hour, no credit card required.'}
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             {!user ? (
