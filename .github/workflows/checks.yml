@@ -17,6 +17,7 @@ jobs:
           cache-dependency-path: |
             pdf-toolkit/server/package-lock.json
             pdf-toolkit/client/package-lock.json
+            pdf-toolkit/admin/package-lock.json
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -25,6 +26,8 @@ jobs:
         working-directory: pdf-toolkit/server
       - run: npm ci --legacy-peer-deps
         working-directory: pdf-toolkit/client
+      - run: npm ci
+        working-directory: pdf-toolkit/admin
       - run: npm test
         working-directory: pdf-toolkit/server
       - run: python -m unittest discover -s pdf-toolkit/server/tests -p 'test_*.py'
@@ -34,6 +37,10 @@ jobs:
         working-directory: pdf-toolkit/client
       - run: npm run test:browser
         working-directory: pdf-toolkit/client
+      - run: npm run build
+        working-directory: pdf-toolkit/admin
+      - run: npm run test:browser
+        working-directory: pdf-toolkit/admin
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

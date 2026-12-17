@@ -26,6 +26,11 @@ const {
 
 // Apply optional auth to all conversion routes
 router.use(optionalAuth);
+router.use(require('../utils/operations').toolAvailability(req => {
+  const tool = req.path.slice(1);
+  if (['render-pages', 'flow-import', 'editor-source'].includes(tool)) return 'edit-pdf';
+  return require('../utils/operations').toolKeys.includes(tool) ? tool : null;
+}));
 
 // Download routes - NO RATE LIMITING (downloads should always work after successful conversion)
 router.get('/download/:filename', downloadFile);

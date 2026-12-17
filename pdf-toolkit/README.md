@@ -2,6 +2,10 @@
 
 A self-hosted React and Express PDF toolkit with a browser editor, native document conversion, English OCR, temporary downloads and authenticated MongoDB GridFS storage.
 
+## Admin workspace
+
+The separate [`admin`](admin/README.md) frontend deploys independently and uses this same backend at `/api/admin`. It includes role-based user management, file metadata and deletion, verified payments, support messages, queue monitoring, availability controls, and an audit trail. See its README for local setup, first-owner bootstrap, permissions, operational limits, and Vercel deployment.
+
 ## Editor behavior
 
 Double-click extracted text to edit it; select text to apply bold, italic, underline, color or size. Move and resize text, images and shapes. Undo/redo and page navigation preserve changes. Device drafts recover edits after refresh for up to 24 hours and are separated by signed-in account. Preview the exported PDF before sharing it.

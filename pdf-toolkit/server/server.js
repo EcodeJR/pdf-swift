@@ -32,10 +32,7 @@ const server = http.createServer(app);
 
 // Initialize Socket.io
 const io = socketIo(server, {
-  cors: {
-    origin: process.env.CLIENT_URL || 'http://localhost:3000',
-    credentials: true,
-  },
+  cors: require('./config/cors'),
 });
 
 // Make io accessible to routes
@@ -46,7 +43,7 @@ io.use(async(socket,next)=>{
   try{
     const claim=require('jsonwebtoken').verify(socket.handshake.auth?.token,process.env.JWT_SECRET);
     const user=await require('./models/User').findById(claim.userId);
-    if(!user||(claim.tokenVersion||0)!==(user.tokenVersion||0))return next(new Error('Unauthorized'));
+    if(!user||user.isSuspended||claim.aud||(claim.tokenVersion||0)!==(user.tokenVersion||0))return next(new Error('Unauthorized'));
     socket.data.userId=String(user._id);next();
   }catch{next(new Error('Unauthorized'));}
 });
@@ -97,10 +94,7 @@ app.use(helmet());
 app.set('trust proxy', 1);
 
 // CORS configuration
-app.use(cors({
-  origin: process.env.CLIENT_URL || 'http://localhost:3000',
-  credentials: true
-}));
+app.use(cors(require('./config/cors')));
 
 // Device fingerprinting middleware (before rate limiting)
 app.use(fingerprintMiddleware);
@@ -124,7 +118,11 @@ fs.mkdir(uploadsDir, { recursive: true }).catch(console.error);
 // API Routes
 app.get('/api/health',(req,res)=>res.status(require('mongoose').connection.readyState===1?200:503).json({ready:require('mongoose').connection.readyState===1}));
 app.use('/api',(req,res,next)=>require('mongoose').connection.readyState===1?next():res.status(503).json({message:'Service is starting. Please retry shortly.'}));
-app.get('/api/capabilities',(req,res)=>res.json(require('./config/capabilities')));
+app.get('/api/capabilities',async(req,res,next)=>{
+  try { const operations = await require('./utils/operations').getOperations(); res.json({ ...require('./config/capabilities'), operations: { maintenance: operations.maintenance, maintenanceMessage: operations.maintenanceMessage, disabledTools: operations.disabledTools, registrationEnabled: operations.registrationEnabled, announcement: operations.announcement } }); }
+  catch (error) { next(error); }
+});
+app.use('/api/admin', require('./routes/admin'));
 app.use('/api/auth', authRoutes);
 app.use('/api/convert', convertRoutes);
 app.use('/api/payment', paymentRoutes);

@@ -7,6 +7,13 @@ const connectDB=require('./config/db');
 const {initGridFS}=require('./utils/gridfsHelper');
 const processJob = handler => async job => {
   try {
+    // Hold queued inputs while a tool is paused; do not spend retries on maintenance.
+    // Bull renews the active job lock while this promise waits.
+    await require('./utils/jobAvailability').waitForJobAvailability(job);
+    if (job.data.userId) {
+      const user = await require('./models/User').findById(job.data.userId).select('isSuspended');
+      if (!user || user.isSuspended) throw Object.assign(new Error('Account is unavailable.'), { status: 403 });
+    }
     if(Date.now()-job.timestamp>3600000){job.discard();throw new Error('Queued upload expired. Please submit it again.');}
     const now=new Date();await fs.utimes(job.data.filePath,now,now);
     await job.progress(5);

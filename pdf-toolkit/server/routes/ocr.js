@@ -6,6 +6,7 @@ const {enhancedRateLimiter,requestLimiter}=require('../middleware/rateLimiter');
 const {reserveOcr}=require('../middleware/ocrQuota');
 const {extractTextFromImage,extractTextFromPdf}=require('../utils/ocrService');
 router.use(optionalAuth,requestLimiter);
+router.use(require('../utils/operations').toolAvailability(() => 'ocr'));
 const extract = pdf => async(req,res)=>{
   try{
     const result=await (pdf?extractTextFromPdf:extractTextFromImage)(req.file.path,{lang:req.body.language||'eng'});

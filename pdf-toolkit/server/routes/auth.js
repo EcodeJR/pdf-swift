@@ -32,6 +32,7 @@ const generateToken = (user) => {
 // @access  Public
 router.post('/register', async (req, res) => {
   try {
+    if (!(await require('../utils/operations').getOperations()).registrationEnabled) return res.status(503).json({ message: 'New registrations are temporarily paused. Please try again later.' });
     const { email, password, name } = req.body;
 
     // Validation
@@ -104,7 +105,7 @@ router.post('/login', async (req, res) => {
 
     // Check password
     const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
+    if (!isMatch || user.isSuspended) {
       return res.status(401).json({ message: 'Invalid credentials' });
     }
 
