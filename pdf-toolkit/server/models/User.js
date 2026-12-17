@@ -22,6 +22,9 @@ const userSchema = new mongoose.Schema({
     default: false
   },
   tokenVersion: { type: Number, default: 0 },
+  role: { type: String, enum: ['user', 'support', 'admin', 'owner'], default: 'user', index: true },
+  isSuspended: { type: Boolean, default: false, index: true },
+  suspensionReason: { type: String, default: null, maxlength: 500 },
   premiumExpiresAt: { type: Date, default: null },
   ocrUsed: { type: Number, default: 0 },
   ocrResetTime: { type: Date, default: Date.now },

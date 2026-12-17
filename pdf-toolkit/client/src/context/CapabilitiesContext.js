@@ -5,6 +5,6 @@ const Context=createContext(defaults);
 export const useCapabilities=()=>useContext(Context);
 export const CapabilitiesProvider=({children})=>{
   const [value,setValue]=useState(defaults);
-  useEffect(()=>{let active=true;api.get('/capabilities').then(({data})=>{if(active&&data.free&&data.premium)setValue(data);}).catch(()=>{});return()=>{active=false;};},[]);
+  useEffect(()=>{let active=true;const refresh=()=>api.get('/capabilities').then(({data})=>{if(active&&data.free&&data.premium)setValue(data);}).catch(()=>{});refresh();const timer=setInterval(refresh,60000);const onFocus=()=>refresh();window.addEventListener('focus',onFocus);return()=>{active=false;clearInterval(timer);window.removeEventListener('focus',onFocus);};},[]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 };

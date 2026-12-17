@@ -90,7 +90,7 @@ const EditPdf = () => {
         <ToolHeader path="/edit-pdf" />
 
         {/* Main Content */}
-        <fieldset disabled={loading} aria-busy={loading} aria-label="Document options" className="min-w-0 bg-white rounded-lg shadow-lg p-4 sm:p-8">
+        <fieldset disabled={loading} aria-busy={loading} aria-label="Document options" className="workspace-panel min-w-0 bg-white rounded-lg shadow-lg p-4 sm:p-8">
           {!result ? (
             <>
               {recoverable && <div className="mb-6 rounded-lg bg-primary-50 p-4"><p>A saved editing draft is available on this device.</p><div className="mt-2 flex flex-wrap gap-3"><button className="btn-primary" onClick={()=>{setSelectedFile(recoverable.file);setEditorMode(recoverable.mode==='flow'?'flow':'page');setShowEditor(true);setRecoverable(null);}}>Resume {recoverable.file.name}</button><button onClick={async()=>{await deleteDraft(recoverable.key);setRecoverable(null);}}>Discard draft</button></div></div>}
@@ -144,7 +144,7 @@ const EditPdf = () => {
                   <option value="flow">Document Flow — reflow body text across pages</option>
                 </select>
               </label>
-              {editorMode==='flow'&&<p className="mt-2 text-sm text-slate-600">For body-text documents up to 30 pages. Paragraphs repaginate as you type using their source fonts. Headers, footers and artwork stay fixed; use the page editor for mixed formatting, tables or columns.</p>}
+              {editorMode==='flow'&&<p className="mt-2 text-sm text-slate-600">For body-text documents up to 100 pages. Paragraphs repaginate as you type using their source fonts. Headers, footers and artwork stay fixed; use the page editor for mixed formatting, tables or columns.</p>}
               <div className="mt-8">
                 <button
                   onClick={handleStartEditing}

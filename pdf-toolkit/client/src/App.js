@@ -11,6 +11,7 @@ import { useLocation } from 'react-router-dom';
 
 // Components
 import Navbar from './components/Navbar';
+import ServiceNotice from './components/ServiceNotice';
 import Footer from './components/Footer';
 import ProtectedRoute from './components/ProtectedRoute';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -85,6 +86,7 @@ function App() {
             <div className="flex flex-col min-h-screen">
               <a href="#main-content" className="skip-link">Skip to content</a>
               <Navbar />
+              <ServiceNotice />
               <main id="main-content" tabIndex={-1} className="flex-grow outline-none">
                 <Suspense fallback={<div role="status" className="p-8 text-center">Loading tool...</div>}><Routes>
                   {/* Public Routes */}

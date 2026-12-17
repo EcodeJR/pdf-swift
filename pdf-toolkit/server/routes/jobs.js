@@ -5,6 +5,7 @@ const {enhancedRateLimiter,requestLimiter}=require('../middleware/rateLimiter');
 const {reserveOcr}=require('../middleware/ocrQuota');
 const controller=require('../controllers/jobController');
 router.use(optionalAuth,requestLimiter);
+router.use(require('../utils/operations').toolAvailability(req => req.path === '/ocr' ? 'ocr' : 'queued'));
 router.post('/submit',enhancedRateLimiter(),localUpload.single('file'),controller.submitConversionJob);
 router.post('/ocr',enhancedRateLimiter(),localUpload.single('file'),reserveOcr,controller.submitOcrJob);
 router.get('/user/history',protect,controller.getUserJobs);

@@ -1,9 +1,9 @@
+import PageHeading from '../components/PageHeading';
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '../context/AuthContext';
 import { FiUser, FiMail, FiLock, FiArrowRight, FiCheck, FiEye, FiEyeOff } from 'react-icons/fi';
-import { GridPattern } from '../components/GridPattern';
 
 const Register = () => {
   const [name, setName] = useState('');
@@ -66,29 +66,12 @@ const Register = () => {
   return (
     <div className="auth-page relative bg-secondary-50">
       {/* Grid Pattern Background */}
-      <GridPattern
-        className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)] opacity-20"
-        width={60}
-        height={60}
-      />
       <div className="auth-layout flex relative z-10">
         {/* Left Side - Form */}
         <div className="flex-1 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-20 xl:px-24">
-          <div className="max-w-md w-full space-y-8">
+          <div className="auth-form-card max-w-md w-full space-y-8">
             {/* Header */}
-            <div className="text-center">
-              <Link to="/" className="inline-block">
-                <h1 className="text-4xl font-extrabold text-gray-900 mb-2">
-                  PDF <span className="text-primary">Swift</span>
-                </h1>
-              </Link>
-              <h2 className="mt-6 text-3xl font-bold text-gray-900">
-                Create your account
-              </h2>
-              <p className="mt-2 text-body-sm text-gray-600">
-                Keep your document work in one place
-              </p>
-            </div>
+            <PageHeading eyebrow="A LITTLE LESS PAPERWORK" title="Your next chapter starts here." description="Create a free account and keep your document work in one place." />
 
             {/* Form */}
             <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
@@ -253,7 +236,7 @@ const Register = () => {
         </div>
 
         {/* Right Side - Features (Hidden on mobile) */}
-        <div className="hidden lg:flex flex-1 items-center justify-center px-6 xl:px-24 bg-gradient-to-br from-primary-600 to-primary text-white">
+        <div className="auth-benefits hidden lg:flex flex-1 items-center justify-center px-6 xl:px-24 bg-gradient-to-br from-primary-600 to-primary text-white">
           <div className="max-w-md">
             <div className="mb-12">
               <div className="w-16 h-16 bg-white/20 rounded-2xl flex items-center justify-center mb-6 backdrop-blur">

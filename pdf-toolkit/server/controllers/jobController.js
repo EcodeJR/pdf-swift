@@ -15,6 +15,7 @@ const submit = isOcr => async(req,res)=>{
   let queuedPath;
   try{
     const type=isOcr?(req.body.ocrType||'extract-text-image'):req.body.conversionType;
+    await require('../utils/operations').assertToolAvailable(isOcr ? 'ocr' : type);
     if(isOcr?!['extract-text-image','extract-text-pdf'].includes(type):!operations[type]) return res.status(400).json({message:'Unsupported operation'});
     let options=req.body.options||{};
     if(typeof options==='string')options=JSON.parse(options);
@@ -32,7 +33,7 @@ const submit = isOcr => async(req,res)=>{
     const job=await (isOcr?addOcrJob:addConversionJob)(data,req.user?.isPremium?'high':'normal');
     queuedPath=null;
     res.status(202).json({jobId:job.id,status:'queued',...(!req.user?{accessToken}:{})});
-  }catch{res.status(500).json({message:'Could not queue the document'});}
+  }catch(error){res.status(error.status || 500).json({message:error.status ? error.message : 'Could not queue the document'});}
   finally{if(queuedPath)await fs.unlink(queuedPath).catch(()=>{});if(req.file)await fs.unlink(req.file.path).catch(()=>{});}
 };
 exports.submitConversionJob=submit(false);

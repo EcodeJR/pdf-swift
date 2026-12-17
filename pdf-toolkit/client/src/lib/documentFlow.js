@@ -36,15 +36,15 @@ export const flowBands = page => {
 };
 
 export const paginateDocument = (sourcePages, paragraphs, measure) => {
-  if (!sourcePages.length || sourcePages.length > 30) throw new Error('Document Flow supports 1–30 source pages.');
-  if (paragraphs.reduce((n,p)=>n+p.text.length,0)>100000) throw new Error('Document Flow supports up to 100,000 characters.');
+  if (!sourcePages.length || sourcePages.length > 100) throw new Error('Document Flow supports 1–100 source pages. Use the page editor for larger documents.');
+  if (paragraphs.reduce((n,p)=>n+p.text.length,0)>500000) throw new Error('Document Flow supports up to 500,000 characters.');
   const pages = sourcePages.map(page=>({...page,fragments:[]}));
   const template=sourcePages[sourcePages.length-1];
   let pageIndex=0, bandIndex=0, y=null;
   const nextBand=()=>{
     bandIndex++;
     while(true){
-      if(pageIndex>=100)throw new Error('Document Flow supports up to 100 output pages.');
+      if(pageIndex>=200)throw new Error('Document Flow supports up to 200 output pages.');
       if(!pages[pageIndex])pages.push({pageNumber:pageIndex+1,pageWidth:template.pageWidth,pageHeight:template.pageHeight,margin:template.margin,renderScale:1,obstacles:[],fragments:[]});
       const bands=flowBands(pages[pageIndex]);
       if(bandIndex<bands.length){y=bands[bandIndex][0];return;}

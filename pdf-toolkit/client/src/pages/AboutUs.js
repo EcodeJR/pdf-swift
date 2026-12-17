@@ -1,7 +1,7 @@
+import PageHeading from '../components/PageHeading';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { FiZap, FiShield, FiClock, FiGlobe, FiUsers, FiHeart } from 'react-icons/fi';
-import { GridPattern } from '../components/GridPattern';
 
 const AboutUs = () => {
     const features = [
@@ -45,26 +45,12 @@ const AboutUs = () => {
     ];
 
     return (
-        <div className="info-page relative min-h-screen bg-secondary-50">
-            <GridPattern
-                className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)]"
-                width={60}
-                height={60}
-            />
+        <div className="info-page about-page relative min-h-screen bg-secondary-50">
 
             <div className="relative z-10">
                 {/* Hero Section */}
                 <section className="py-20 px-4">
-                    <div className="max-w-4xl mx-auto text-center">
-                        <h1 className="text-5xl font-bold text-gray-900 mb-6">
-                            About PDF Swift
-                        </h1>
-                        <p className="text-xl text-gray-600 mb-8">
-                            Your trusted partner for fast, secure, and reliable PDF conversions
-                        </p>
-                        <div className="w-24 h-1 bg-primary mx-auto rounded-full"></div>
-                    </div>
-                </section>
+                    <div className="max-w-4xl mx-auto"><PageHeading eyebrow="A LITTLE LESS PAPERWORK" title="More room for your best work." description="Meet PDF Swift. Simple document tools that help you get from a first draft to the final file." /></div></section>
 
                 {/* Mission Section */}
                 <section className="py-16 px-4">

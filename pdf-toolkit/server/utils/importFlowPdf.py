@@ -9,8 +9,8 @@ from editorSource import read_source, font_name
 
 def import_flow(source):
     with fitz.open(source) as document:
-        if len(document) > 30:
-            raise ValueError("Document Flow currently supports up to 30 source pages.")
+        if len(document) > 100:
+            raise ValueError(f"This document has {len(document)} pages. Document Flow supports up to 100 source pages. Use the page editor for larger documents.")
         source_info = read_source(document)
         pages, paragraphs = [], []
         for index, page in enumerate(document):
@@ -87,16 +87,21 @@ def import_flow(source):
             # Preserve artwork: only remove the imported text, not images or vector paths.
             if regions:
                 page.apply_redactions(images=0, graphics=0, text=0)
-            pixmap = page.get_pixmap(matrix=fitz.Matrix(min(1.5, 1600 / max(width, height)), min(1.5, 1600 / max(width, height))), alpha=False)
+            # Body-only pages are white after text removal. Avoid rasterizing and
+            # transferring a full background for every page in long documents.
+            background = None
+            if anchored:
+                pixmap = page.get_pixmap(matrix=fitz.Matrix(min(1.5, 1600 / max(width, height)), min(1.5, 1600 / max(width, height))), alpha=False)
+                background = "data:image/png;base64," + base64.b64encode(pixmap.tobytes("png")).decode("ascii")
             pages.append({"pageNumber": index + 1, "pageWidth": width, "pageHeight": height,
                 "renderScale": 1, "viewportTransform": list(page.transformation_matrix), "margin": margin,
                 "keepPage": anchored,
                 "originalRegions": regions, "obstacles": obstacles,
-                "backgroundDataUrl": "data:image/png;base64," + base64.b64encode(pixmap.tobytes("png")).decode("ascii")})
+                "backgroundDataUrl": background})
         if not paragraphs:
             raise ValueError("No editable body text was found. Use OCR or the page editor for scans.")
-        if sum(len(p["text"]) for p in paragraphs) > 100000:
-            raise ValueError("Document Flow currently supports up to 100,000 characters.")
+        if sum(len(p["text"]) for p in paragraphs) > 500000:
+            raise ValueError("Document Flow currently supports up to 500,000 characters.")
         result = {"pages": pages, "paragraphs": paragraphs, "fonts": source_info['fonts']}
         if len(json.dumps(result)) > 32 * 1024 * 1024:
             raise ValueError("This document has too much artwork for Document Flow. Use the page editor.")

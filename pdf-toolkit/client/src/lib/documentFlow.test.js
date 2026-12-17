@@ -4,6 +4,29 @@ const page=(extra={})=>({pageNumber:1,pageWidth:140,pageHeight:100,margin:10,ren
 const paragraph=(text,id='p')=>({id,text,fontSize:10,lineHeight:1.4,fontWeight:'normal',fontStyle:'normal',fill:'#000000'});
 const measure=text=>Array.from(text).length*6;
 
+test('100 source pages can reflow past 100 pages and retain every character on export',()=>{
+  const source=Array.from({length:100},(_,i)=>page({pageNumber:i+1}));
+  const text='x\n'.repeat(600);
+  const paragraphs=[paragraph(text)];
+  const pages=paginateDocument(source,paragraphs,measure);
+  expect(pages.length).toBeGreaterThan(100);
+  expect(pages.length).toBeLessThanOrEqual(200);
+  expect(pages.flatMap(p=>p.fragments).map(f=>text.slice(f.start,f.end)).join('')).toBe(text);
+  const exported=flowExport(pages,paragraphs,source,()=>({ascent:8,descent:2}),measure);
+  expect(exported.outputPageCount).toBe(pages.length);
+  expect(exported.addedPages).toHaveLength(pages.length-100);
+  expect(()=>paginateDocument([...source,page({pageNumber:101})],paragraphs,measure)).toThrow('100 source pages');
+  expect(()=>paginateDocument(source,[paragraph('x\n'.repeat(1200))],measure)).toThrow('200 output pages');
+});
+
+test('long documents can exceed the previous text allowance while retaining a bounded limit',()=>{
+  const source=Array.from({length:100},(_,i)=>page({pageNumber:i+1,pageWidth:600,pageHeight:800}));
+  const paragraphs=Array.from({length:100},(_,i)=>paragraph('body text '.repeat(120),String(i)));
+  const pages=paginateDocument(source,paragraphs,measure);
+  expect(pages.flatMap(p=>p.fragments).map(f=>paragraphs[Number(f.paragraphId)].text.slice(f.start,f.end)).join('')).toBe(paragraphs.map(p=>p.text).join(''));
+  expect(()=>paginateDocument(source,[paragraph('x'.repeat(500001))],measure)).toThrow('500,000 characters');
+});
+
 test('growing paragraphs pushes later paragraphs onto additional pages and deletion pulls them back',()=>{
   const source=[page()];const long='alpha beta gamma delta '.repeat(20);
   const grown=paginateDocument(source,[paragraph(long),paragraph('LAST PARAGRAPH','last')],measure);

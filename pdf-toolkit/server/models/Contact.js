@@ -31,6 +31,7 @@ const contactSchema = new mongoose.Schema({
         enum: ['new', 'read', 'replied'],
         default: 'new'
     },
+    adminNotes: { type: String, default: '', maxlength: 2000 },
     userAgent: {
         type: String
     },

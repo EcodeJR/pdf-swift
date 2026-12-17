@@ -1,10 +1,10 @@
+import PageHeading from '../components/PageHeading';
 import Modal from '../components/Modal';
 import React, { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
 import { useAuth } from '../context/AuthContext';
 import { paymentAPI, userAPI } from '../services/api';
 import { FiUser, FiLock, FiStar, FiToggleRight, FiToggleLeft, FiAlertCircle, FiSave, FiX } from 'react-icons/fi';
-import { GridPattern } from '../components/GridPattern';
 
 const Settings = () => {
   const { user, refreshUser, logout } = useAuth();
@@ -143,21 +143,10 @@ const Settings = () => {
 
   return (
     <div className="settings-page relative min-h-screen bg-[var(--background)] text-[var(--text-primary)] transition-colors duration-300">
-      <GridPattern
-        className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)] opacity-20"
-        width={60}
-        height={60}
-      />
       {/* Header */}
       <div className="bg-[var(--surface)] border-b border-[var(--border)] relative z-10">
-        <GridPattern
-          className="absolute inset-0 stroke-primary-200/40 [mask-image:radial-gradient(white,transparent_85%)] opacity-20"
-          width={60}
-          height={60}
-        />
         <div className="max-w-7xl mx-auto px-6 py-8">
-          <h1 className="text-hero font-bold text-[var(--text-primary)]">Settings</h1>
-          <p className="text-body-sm text-[var(--text-secondary)] mt-1">Manage your account settings</p>
+          <PageHeading align="left" eyebrow="YOUR WORKSPACE" title="Make yourself at home." description="Manage your profile, security, and preferences." />
         </div>
       </div>
 

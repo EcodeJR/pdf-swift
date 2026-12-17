@@ -1,0 +1,10 @@
+{
+  "name": "pdf-swift-admin",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12.0" },
+  "scripts": { "dev": "vite --port 3001", "build": "vite build", "preview": "vite preview --port 3001", "test:browser": "node e2e/admin.cjs" },
+  "dependencies": { "react": "18.3.1", "react-dom": "18.3.1", "react-router-dom": "6.30.3", "react-icons": "5.5.0" },
+  "devDependencies": { "vite": "^7.3.0", "@vitejs/plugin-react": "^5.0.0" }
+}

@@ -223,6 +223,7 @@ router.delete('/account', protect, async (req, res) => {
     const user = await User.findById(req.user._id);
 
     const FLW_BASE_URL = process.env.FLW_BASE_URL || 'https://api.flutterwave.com/v3';
+    if (user.role === 'owner') return res.status(409).json({ message: 'Transfer ownership through the server before deleting the owner account.' });
     const flutterwaveHeaders = {
       Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`,
       'Content-Type': 'application/json'

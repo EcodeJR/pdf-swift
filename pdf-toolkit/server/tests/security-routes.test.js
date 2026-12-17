@@ -27,6 +27,25 @@ test('revoked sessions are rejected and expired premium cannot bypass free limit
   assert.equal(invalid.statusCode,401);
 });
 
+test('public registration cannot assign staff roles or premium access and respects registration pause', async () => {
+  let register, received, enabled = true;
+  const { exports } = load('../routes/auth.js', {
+    express: { Router: () => ({ use(){}, post(route, handler) { if (route === '/register') register = handler; }, get(){} }) },
+    '../models/User': { findOne: async () => null, create: async data => { received = data; return { ...data, _id: 'test-user', preferences: {}, createdAt: new Date() }; } },
+    '../middleware/auth': { protect(){} }, '../controllers/statsController': () => {},
+    '../utils/operations': { getOperations: async () => ({ registrationEnabled: enabled }) },
+    '../utils/email': { sendWelcomeEmail: async () => {}, sendSecurityAlert: async () => {}, sendPasswordReset: async () => {}, sendPasswordChanged: async () => {} },
+  });
+  const res = response();
+  await register({ body: { email: 'user@example.test', password: 'test-password', role: 'owner', isAdmin: true, isPremium: true } }, res);
+  assert.equal(res.statusCode, 201);
+  assert.deepEqual(Object.keys(received).sort(), ['email', 'name', 'password']);
+  assert.equal(res.body.user.role, undefined);
+  enabled = false; received = null; const paused = response();
+  await register({ body: { email: 'new@example.test', password: 'test-password' } }, paused);
+  assert.equal(paused.statusCode, 503); assert.equal(received, null);
+});
+
 function payment() {
   const events=new Map();
   return load('../routes/payment.js',{

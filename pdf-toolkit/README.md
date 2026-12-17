@@ -2,6 +2,10 @@
 
 A self-hosted React and Express PDF toolkit with a browser editor, native document conversion, English OCR, temporary downloads and authenticated MongoDB GridFS storage.
 
+## Admin workspace
+
+The separate [`admin`](admin/README.md) frontend deploys independently and uses this same backend at `/api/admin`. It includes role-based user management, file metadata and deletion, verified payments, support messages, queue monitoring, availability controls, and an audit trail. See its README for local setup, first-owner bootstrap, permissions, operational limits, and Vercel deployment.
+
 ## Editor behavior
 
 Double-click extracted text to edit it; select text to apply bold, italic, underline, color or size. Move and resize text, images and shapes. Undo/redo and page navigation preserve changes. Device drafts recover edits after refresh for up to 24 hours and are separated by signed-in account. Preview the exported PDF before sharing it.
@@ -10,7 +14,7 @@ Exports remove only changed text runs using PyMuPDF, retaining untouched PDF con
 
 Choose **Document Flow** in the editing-mode selector before starting to edit a body-text PDF. Paragraphs wrap onto later pages as you type; deletion pulls text back and unused generated pages disappear. Enter splits a paragraph, Backspace at its start joins it to the previous paragraph, and undo/redo covers document-wide layout changes. Use **Edit whole paragraph** to replace or select a paragraph that spans pages. Draft recovery remembers the editing mode. Export creates real searchable PDF pages and removes the original imported body text.
 
-Document Flow supports up to 30 source pages, 100 output pages and 100,000 characters. It retains each paragraph's source font, size, color and emphasis. Mixed formatting within a paragraph requires the page editor rather than being silently flattened. Text in the outer 36-point margins stays anchored as headers/footers; images and drawings reserve full-width vertical bands, so body text flows above/below them. Empty trailing body-only pages disappear; source pages with anchored content remain in place. Added pages are blank sheets of the last source page's size; headers/footers are not repeated onto them. Detected tables, columns, rotated pages/text, scans, pending redactions and full-page image backgrounds require the page editor instead. PDF structure is inferred, so inspect the preview before sharing.
+Document Flow supports up to 100 source pages, 200 output pages and 500,000 characters. It retains each paragraph's source font, size, color and emphasis. Mixed formatting within a paragraph requires the page editor rather than being silently flattened. Text in the outer 36-point margins stays anchored as headers/footers; images and drawings reserve full-width vertical bands, so body text flows above/below them. Empty trailing body-only pages disappear; source pages with anchored content remain in place. Added pages are blank sheets of the last source page's size; headers/footers are not repeated onto them. Detected tables, columns, rotated pages/text, scans, pending redactions and full-page image backgrounds require the page editor instead. PDF structure is inferred, so inspect the preview before sharing.
 
 PDFs contain positioned drawing instructions rather than Word paragraphs. The page editor preserves positioned layouts; Document Flow reconstructs a body-text document and is not full Microsoft Word compatibility. Subset fonts may lack newly typed characters; fonts stored as raw Type1/CFF or Type3 cannot currently be reused for editing. These require explicitly selecting a replacement font. Standard-font browser previews use metric-compatible/local faces; arbitrary PDFs cannot be guaranteed pixel-identical after changing text. Exporting changes can invalidate existing digital signatures. Text replacement is not a secure document-redaction workflow.
 
