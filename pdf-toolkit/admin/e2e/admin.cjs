@@ -58,7 +58,20 @@ const collections = {
     return json({ message: 'Fixture missing: ' + endpoint }, 404);
   });
   async function login(email = 'owner@example.test') { await page.goto(base + '/#/'); await page.getByLabel('Email address').fill(email); await page.getByLabel('Password', { exact: true }).fill('test-password'); await page.getByRole('button', { name: 'Sign in to admin' }).click(); await page.getByRole('heading', { name: 'Keep the big picture in view.' }).waitFor(); }
-  async function visit(route) { await page.goto(base + '/#' + route); await page.locator('#workspace-main h1').waitFor(); await page.locator('.loading-state').waitFor({ state: 'hidden' }); await page.evaluate(() => document.fonts.ready); }
+  async function visit(route) {
+    await page.goto(base + '/#' + route);
+    // Hash navigation resolves before React necessarily commits the new route.
+    await page.waitForFunction(() => {
+      const active = document.querySelector('#admin-navigation a.active');
+      return active && new URL(active.href).hash === location.hash;
+    });
+    await page.locator('#workspace-main h1').waitFor();
+    await page.waitForFunction(() => !document.querySelector('.loading-state'));
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+  }
   async function confirm(reason = 'Review completed by support') { const dialog = page.getByRole('dialog'); await dialog.getByLabel('Reason for this change').fill(reason); await dialog.getByLabel('Confirm your password').fill('test-password'); await dialog.getByRole('button', { name: 'Confirm change' }).click(); await dialog.waitFor({ state: 'hidden' }); }
   await page.goto(base); await page.getByLabel('Email address').fill('owner@example.test'); await page.getByLabel('Password', { exact: true }).fill('wrong-password'); await page.getByRole('button', { name: 'Sign in to admin' }).click(); await page.getByRole('alert').waitFor(); await login();
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0, 'Admin credentials persisted in browser storage');
@@ -74,15 +87,29 @@ const collections = {
   failUsers = true; await visit('/users'); await page.getByRole('alert').waitFor(); failUsers = false; await page.getByRole('button', { name: 'Try again' }).click(); await page.getByRole('button', { name: 'Manage alex@example.test' }).waitFor();
   const axe = await fs.readFile(require.resolve('../../client/node_modules/axe-core/axe.min.js'), 'utf8');
   const violations = [];
+  for (const font of ['', 'Arial, sans-serif']) {
+  await page.evaluate(font => { document.documentElement.style.fontFamily = font; }, font);
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 960 });
     for (const route of ['/', '/users', '/conversions', '/payments', '/contacts', '/jobs', '/settings', '/audit', '/future']) {
-      await visit(route); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), `Overflow at ${width}px ${route}`);
-      if ([1440, 390].includes(width) && ['/', '/users', '/settings'].includes(route)) await page.screenshot({ path: path.join(root, 'test-results', `admin-${route === '/' ? 'overview' : route.slice(1)}-${width}.png`), fullPage: true });
-      if (width === 1440) { await page.addScriptTag({ content: axe }); const result = await page.evaluate(() => axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } })); for (const item of result.violations) violations.push({ route, id: item.id, nodes: item.nodes.map(node => node.target) }); }
+      await visit(route);
+      const overflow = await page.evaluate(() => ({
+        width: innerWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        elements: [...document.querySelectorAll('body *')].filter(element => {
+          const bounds = element.getBoundingClientRect();
+          // Wide tables are intentional inside their own scrolling region.
+          return bounds.width && bounds.right > innerWidth + 2 && !element.closest('.table-scroll');
+        }).slice(0, 15).map(element => ({ tag: element.tagName, className: element.getAttribute('class'), right: element.getBoundingClientRect().right })),
+      }));
+      assert.ok(overflow.scrollWidth <= width + 2, `Overflow at ${width}px ${route} (${font || 'bundled font'}): ${JSON.stringify(overflow)}`);
+      if (!font && [1440, 390].includes(width) && ['/', '/users', '/settings'].includes(route)) await page.screenshot({ path: path.join(root, 'test-results', `admin-${route === '/' ? 'overview' : route.slice(1)}-${width}.png`), fullPage: true });
+      if (!font && width === 1440) { await page.addScriptTag({ content: axe }); const result = await page.evaluate(() => axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } })); for (const item of result.violations) violations.push({ route, id: item.id, nodes: item.nodes.map(node => node.target) }); }
     }
-    console.log(`PASS: admin routes at ${width}px without horizontal overflow`);
+    console.log(`PASS: admin routes at ${width}px without horizontal overflow (${font || 'bundled font'})`);
   }
+  }
+  await page.evaluate(() => { document.documentElement.style.fontFamily = ''; });
   await fs.writeFile(path.join(root, 'test-results', 'admin-accessibility.json'), JSON.stringify(violations, null, 2)); assert.deepEqual(violations, [], 'Accessibility violations');
   await page.getByRole('button', { name: 'Open navigation' }).click(); await page.getByRole('link', { name: 'Users & access' }).click(); await page.getByRole('heading', { name: 'People, with the right access.' }).waitFor();
   await page.reload(); await page.getByRole('button', { name: 'Sign in to admin' }).waitFor(); await login('support@example.test'); await page.setViewportSize({ width: 1440, height: 1000 }); assert.equal(await page.getByRole('link', { name: 'Software controls' }).count(), 0); await visit('/settings'); await page.getByRole('heading', { name: 'Keep the big picture in view.' }).waitFor();
