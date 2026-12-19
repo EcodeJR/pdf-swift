@@ -1,28 +1,34 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 
-const LoadingPage = () => {
+const LoadingPage = ({ onComplete }) => {
     const [isExiting, setIsExiting] = useState(false);
+    const reducedMotion = useReducedMotion();
 
     useEffect(() => {
-        // Start exit animation after 1.5 seconds
+        const previousOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        // Keep the original entrance, then reveal the already mounted app.
         const timer = setTimeout(() => {
             setIsExiting(true);
-        }, 1500);
+        }, reducedMotion ? 100 : 1500);
 
-        return () => clearTimeout(timer);
-    }, []);
+        return () => {
+            clearTimeout(timer);
+            document.body.style.overflow = previousOverflow;
+        };
+    }, [reducedMotion]);
 
     return (
-        <div className="fixed inset-0 z-[9999] overflow-hidden bg-gradient-to-br from-primary-600 via-primary to-primary-800">
+        <div className="fixed inset-0 z-[9999] overflow-hidden" role="status" aria-label="Loading PDF Swift" data-testid="loading-page">
             {/* Left Panel - Slides left on exit */}
             <motion.div
                 initial={{ x: 0 }}
                 animate={{ x: isExiting ? '-100%' : 0 }}
                 transition={{
-                    duration: 0.8,
+                    duration: reducedMotion ? 0 : 0.8,
                     ease: [0.68, -0.55, 0.265, 1.55],
-                    delay: 0.3
+                    delay: reducedMotion ? 0 : 0.3
                 }}
                 className="absolute top-0 left-0 w-1/2 h-full bg-gradient-to-br from-primary-600 to-primary-800"
             />
@@ -32,10 +38,11 @@ const LoadingPage = () => {
                 initial={{ x: 0 }}
                 animate={{ x: isExiting ? '100%' : 0 }}
                 transition={{
-                    duration: 0.8,
+                    duration: reducedMotion ? 0 : 0.8,
                     ease: [0.68, -0.55, 0.265, 1.55],
-                    delay: 0.3
+                    delay: reducedMotion ? 0 : 0.3
                 }}
+                onAnimationComplete={() => { if (isExiting) onComplete?.(); }}
                 className="absolute top-0 right-0 w-1/2 h-full bg-gradient-to-br from-primary to-primary-800"
             />
 
@@ -43,26 +50,27 @@ const LoadingPage = () => {
             <AnimatePresence>
                 {!isExiting && (
                     <motion.div
-                        initial={{ opacity: 0 }}
+                        initial={{ opacity: reducedMotion ? 1 : 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        transition={{ duration: 0.3 }}
+                        transition={{ duration: reducedMotion ? 0 : 0.3 }}
                         className="absolute inset-0 flex items-center justify-center"
                         style={{ zIndex: 10 }}
                     >
                         <div className="text-center">
                             {/* Logo */}
                             <motion.div
-                                initial={{ opacity: 0, y: -20 }}
+                                initial={{ opacity: reducedMotion ? 1 : 0, y: reducedMotion ? 0 : -20 }}
                                 animate={{ opacity: 1, y: 0 }}
                                 transition={{ duration: 0.6, ease: 'easeOut' }}
                                 className="mb-8"
                             >
+                                <img src={`${process.env.PUBLIC_URL}/favicon.svg`} alt="" width="96" height="96" className="mx-auto mb-6 rounded-2xl bg-secondary-50" />
                                 <div className="text-6xl md:text-7xl font-black text-secondary-50 tracking-wide">
                                     PDF
                                 </div>
                                 <motion.div
-                                    initial={{ opacity: 0, y: 20 }}
+                                    initial={{ opacity: reducedMotion ? 1 : 0, y: reducedMotion ? 0 : 20 }}
                                     animate={{ opacity: 1, y: 0 }}
                                     transition={{ duration: 0.6, delay: 0.2, ease: 'easeOut' }}
                                     className="text-6xl md:text-7xl font-black text-white tracking-wide"
@@ -75,7 +83,7 @@ const LoadingPage = () => {
                             <div className="relative w-20 h-20 mx-auto">
                                 {/* Outer Ring - Pulse */}
                                 <motion.div
-                                    animate={{
+                                    animate={reducedMotion ? {} : {
                                         scale: [1, 1.1, 1],
                                         opacity: [1, 0.5, 1]
                                     }}
@@ -89,7 +97,7 @@ const LoadingPage = () => {
 
                                 {/* Spinning Circle */}
                                 <motion.div
-                                    animate={{ rotate: 360 }}
+                                    animate={reducedMotion ? {} : { rotate: 360 }}
                                     transition={{
                                         duration: 1,
                                         repeat: Infinity,

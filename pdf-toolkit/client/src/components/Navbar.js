@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { FiMenu, FiX, FiUser, FiLogOut, FiSettings, FiFolder, FiChevronDown, FiFileText, FiArrowUpRight } from 'react-icons/fi';
+import { FiMenu, FiX, FiUser, FiLogOut, FiSettings, FiFolder, FiChevronDown, FiArrowUpRight } from 'react-icons/fi';
 import { useAuth } from '../context/AuthContext';
 import { toolCatalog, toolCategories } from '../lib/toolCatalog';
 export default function Navbar() {
@@ -56,12 +56,8 @@ export default function Navbar() {
   }}>
     <div className="nav-inner">
       <Link to="/" className="brand" aria-label="PDF Swift home">
-        <span className="brand-mark">
-          <FiFileText />
-        </span>
-        <span>pdf<span className="brand-light">swift</span>
-          <span className="brand-period">.</span>
-        </span>
+        <img className="brand-logo" src={`${process.env.PUBLIC_URL}/favicon.svg`} alt="" width="48" height="48" />
+        <span>PDF SWIFT</span>
       </Link>
       <div className="desktop-nav">
         <button onClick={event => toggle('tools', event)} aria-expanded={open === 'tools'} aria-controls="desktop-tools" className={open === 'tools' ? 'nav-active' : ''}>All tools <FiChevronDown />

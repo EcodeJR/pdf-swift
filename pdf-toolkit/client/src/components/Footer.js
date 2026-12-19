@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { FiFileText, FiTwitter, FiFacebook, FiLinkedin } from 'react-icons/fi';
+import { FiTwitter, FiFacebook, FiLinkedin } from 'react-icons/fi';
 export default function Footer() {
   const groups = [['Popular tools', [['Edit PDF', '/edit-pdf'], ['PDF to Word', '/pdf-to-word'], ['Merge PDF', '/merge-pdf'], ['Compress PDF', '/compress-pdf']]], ['PDF Swift', [['Pricing', '/pricing'], ['About us', '/about-us'], ['Contact', '/contact']]], ['The details', [['Privacy policy', '/privacy-policy'], ['Terms of service', '/terms-of-service'], ['Cookie policy', '/cookie-policy']]]];
   return <footer className="site-footer">
@@ -8,10 +8,8 @@ export default function Footer() {
       <div className="footer-grid">
         <div>
           <Link to="/" className="brand" aria-label="PDF Swift home">
-            <span className="brand-mark">
-              <FiFileText />
-            </span>
-            <span>pdf<span className="brand-light">swift</span>.</span>
+            <img className="brand-logo" src={`${process.env.PUBLIC_URL}/favicon.svg`} alt="" width="48" height="48" />
+            <span>PDF SWIFT</span>
           </Link>
           <p>A little less paperwork.<br />More time for what matters.</p>
         </div>

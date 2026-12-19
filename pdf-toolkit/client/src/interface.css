@@ -104,35 +104,20 @@ input,select,textarea {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  font-size: 27px;
-  font-weight: 800;
-  letter-spacing: -1.3px;
-  color: #153f2d;
+  gap: 8px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -.6px;
+  white-space: nowrap;
+  color: #043222;
 }
-
-.brand-mark {
-  display: grid;
-  place-items: center;
-  height: 36px;
-  width: 34px;
+.brand-logo {
+  display: block;
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  flex-shrink: 0;
   border-radius: 9px;
-  background: #174d35;
-  color: #e0f1d8;
-  transform: rotate(-7deg);
-}
-
-.brand-mark svg {
-  height: 21px;
-  width: 21px;
-}
-
-.brand-light {
-  font-weight: 400;
-}
-
-.brand-period {
-  color: #61a16d;
 }
 
 .desktop-nav,.desktop-account {
@@ -1165,8 +1150,8 @@ input,select,textarea {
   color: #f0f4e9;
 }
 
-.site-footer .brand-mark {
-  background: #3a5b43;
+.site-footer .brand-logo {
+  background: #fefdfb;
 }
 
 .site-footer p {
