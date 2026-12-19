@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HashRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { FiFileText, FiGrid, FiUsers, FiLayers, FiCreditCard, FiInbox, FiActivity, FiSliders, FiShield, FiLogOut, FiMenu, FiX, FiArrowUpRight } from 'react-icons/fi';
+import { FiGrid, FiUsers, FiLayers, FiCreditCard, FiInbox, FiActivity, FiSliders, FiShield, FiLogOut, FiMenu, FiX, FiArrowUpRight } from 'react-icons/fi';
 import { api, configureSession } from './api';
 import { Auth, useAdmin } from './authContext';
 import { Notice } from './components';
@@ -16,7 +16,7 @@ const sections = [
 ];
 function Login({ onLogin, message }) {
   const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
-  return <main className="login-page"><section className="login-card"><a href="#/" className="brand"><span><FiFileText /></span>pdfswift<span className="brand-dot">.</span></a><span className="eyebrow">THE ADMIN WORKSPACE</span><h1>A little more control.</h1><p className="muted">Manage your software, support your users, and keep things moving.</p>{message && <Notice>{message}</Notice>}{error && <Notice error>{error}</Notice>}
+  return <main className="login-page"><section className="login-card"><a href="#/" className="brand"><img className="brand-logo" src="/favicon.svg" alt="" width="48" height="48" /><span>PDF SWIFT</span></a><span className="eyebrow">THE ADMIN WORKSPACE</span><h1>A little more control.</h1><p className="muted">Manage your software, support your users, and keep things moving.</p>{message && <Notice>{message}</Notice>}{error && <Notice error>{error}</Notice>}
     <form onSubmit={async event => { event.preventDefault(); setBusy(true); setError(''); try { const data = await api('/login', { method: 'POST', body: { email, password } }); onLogin(data); } catch (failure) { setError(failure.message); } finally { setBusy(false); setPassword(''); } }}>
       <label>Email address<input type="email" autoComplete="username" required maxLength={254} value={email} disabled={busy} onChange={event => setEmail(event.target.value)} placeholder="you@yourcompany.com" /></label>
       <label>Password<input type="password" autoComplete="current-password" required value={password} disabled={busy} onChange={event => setPassword(event.target.value)} /></label>
@@ -29,7 +29,7 @@ function Workspace() {
   const { user, signOut } = useAdmin(), [open, setOpen] = useState(false), location = useLocation();
   useEffect(() => { setOpen(false); document.getElementById('workspace-main')?.focus(); }, [location.pathname]);
   return <div className="workspace"><a href="#workspace-main" className="skip-link" onClick={event => { event.preventDefault(); document.getElementById('workspace-main')?.focus(); }}>Skip to content</a>
-    <aside className={`sidebar ${open ? 'sidebar-open' : ''}`}><div className="sidebar-top"><NavLink to="/" className="brand"><span><FiFileText /></span>pdfswift<span className="brand-dot">.</span></NavLink><button className="icon-button mobile-menu" aria-label={open ? 'Close navigation' : 'Open navigation'} aria-expanded={open} aria-controls="admin-navigation" onClick={() => setOpen(!open)}>{open ? <FiX /> : <FiMenu />}</button></div><span className="sidebar-label">ADMIN WORKSPACE</span>
+    <aside className={`sidebar ${open ? 'sidebar-open' : ''}`}><div className="sidebar-top"><NavLink to="/" className="brand"><img className="brand-logo" src="/favicon.svg" alt="" width="48" height="48" /><span>PDF SWIFT</span></NavLink><button className="icon-button mobile-menu" aria-label={open ? 'Close navigation' : 'Open navigation'} aria-expanded={open} aria-controls="admin-navigation" onClick={() => setOpen(!open)}>{open ? <FiX /> : <FiMenu />}</button></div><span className="sidebar-label">ADMIN WORKSPACE</span>
       <nav id="admin-navigation" aria-label="Admin navigation">{sections.filter(item => user.permissions.includes(item[3])).map(([path, label, Icon]) => <NavLink key={path} to={path} end={path === '/'}><Icon aria-hidden="true" />{label}</NavLink>)}</nav>
       <div className="sidebar-account"><span className="avatar">{(user.name || user.email)[0].toUpperCase()}</span><div><strong>{user.name || user.email}</strong><span>{user.role}</span></div><button className="icon-button" aria-label="Sign out" onClick={signOut}><FiLogOut /></button></div>
     </aside>

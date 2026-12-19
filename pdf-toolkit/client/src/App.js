@@ -17,6 +17,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import ErrorBoundary from './components/ErrorBoundary';
 import CookieConsent from './components/CookieConsent';
 import ScrollToTop from './components/ScrollToTop';
+import LoadingPage from './components/LoadingPage';
 
 import AdBanner from './components/AdBanner';
 
@@ -67,6 +68,7 @@ const AnalyticsTracker = () => {
 };
 
 function App() {
+  const [showLoading, setShowLoading] = React.useState(true);
 
   React.useEffect(() => {
     // Initialize GA4
@@ -77,6 +79,8 @@ function App() {
 
   return (
     <ErrorBoundary>
+      {showLoading && <LoadingPage onComplete={() => setShowLoading(false)} />}
+      <div inert={showLoading ? '' : undefined} aria-hidden={showLoading ? true : undefined}>
       <CapabilitiesProvider><AuthProvider>
         <ThemeProvider>
           <Router>
@@ -170,6 +174,7 @@ function App() {
           </Router>
         </ThemeProvider>
       </AuthProvider></CapabilitiesProvider>
+      </div>
     </ErrorBoundary>
   );
 }
